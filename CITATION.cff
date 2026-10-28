@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+message: "If you use this work, please cite it as below."
+title: "Zhuang-Han Machine Translation: A Fully Automated Data Engineering Pipeline for an Extremely Low-Resource Language"
+abstract: >-
+  A longitudinal practice record (2023-03 to present) on building a Zhuang-Han
+  translation model without any native-speaker annotation team and without a
+  strong teacher model. Covers data engineering, bilingual alignment, incremental
+  training (12 rounds), evaluation, and negative results.
+authors:
+  - name: "Anonymous"
+version: "1.0.0"
+date-released: "2026-10-26"
+license: "Apache-2.0"
+repository-code: "https://github.com/<org>/zhuang-han-mt"
+keywords:
+  - low-resource languages
+  - Zhuang
+  - machine translation
+  - data engineering
+  - LLM fine-tuning
+  - agentic data engineering

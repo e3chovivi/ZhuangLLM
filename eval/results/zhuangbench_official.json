@@ -1,0 +1,553 @@
+{
+  "n_total": 200,
+  "n_contaminated": 36,
+  "n_clean": 164,
+  "contamination_by_difficulty": {
+    "medium": {
+      "n": 60,
+      "dirty": 0
+    },
+    "hard": {
+      "n": 65,
+      "dirty": 0
+    },
+    "easy": {
+      "n": 75,
+      "dirty": 36
+    }
+  },
+  "metric_config": {
+    "bleu": "sacreBLEU effective_order, tokenize=zh (中文输出) / 13a (壮文输出)",
+    "chrf": "sacrebleu.corpus_chrf (语料级), char_order 默认",
+    "bootstrap": "配对句级 chrF, 10000 次, seed=42"
+  },
+  "results": {
+    "za2zh": {
+      "clean": [
+        {
+          "model": "DeepSeek-v4-flash",
+          "condition": "strict",
+          "n": 164,
+          "bleu": 47.57,
+          "chrf": 41.92,
+          "bleu_full": 48.75,
+          "chrf_full": 42.89,
+          "n_full": 200,
+          "by_difficulty": {
+            "medium": {
+              "n": 60,
+              "bleu": 54.97,
+              "chrf": 47.91
+            },
+            "hard": {
+              "n": 65,
+              "bleu": 41.24,
+              "chrf": 36.55
+            },
+            "easy": {
+              "n": 39,
+              "bleu": 52.25,
+              "chrf": 47.5
+            }
+          }
+        },
+        {
+          "model": "DeepSeek-v4-flash",
+          "condition": "plain",
+          "n": 164,
+          "bleu": 45.89,
+          "chrf": 40.5,
+          "bleu_full": 47.01,
+          "chrf_full": 41.38,
+          "n_full": 200,
+          "by_difficulty": {
+            "medium": {
+              "n": 60,
+              "bleu": 51.24,
+              "chrf": 45.59
+            },
+            "hard": {
+              "n": 65,
+              "bleu": 40.13,
+              "chrf": 35.13
+            },
+            "easy": {
+              "n": 39,
+              "bleu": 53.32,
+              "chrf": 48.37
+            }
+          }
+        },
+        {
+          "model": "GLM-5.3-flash",
+          "condition": "plain",
+          "n": 161,
+          "bleu": 42.65,
+          "chrf": 40.45,
+          "bleu_full": 43.69,
+          "chrf_full": 41.46,
+          "n_full": 197,
+          "by_difficulty": {
+            "medium": {
+              "n": 60,
+              "bleu": 47.78,
+              "chrf": 43.77
+            },
+            "hard": {
+              "n": 62,
+              "bleu": 38.62,
+              "chrf": 36.7
+            },
+            "easy": {
+              "n": 39,
+              "bleu": 43.88,
+              "chrf": 45.46
+            }
+          }
+        },
+        {
+          "model": "v10 (ours, 9B)",
+          "condition": "plain",
+          "n": 164,
+          "bleu": 46.06,
+          "chrf": 40.03,
+          "bleu_full": 47.06,
+          "chrf_full": 40.85,
+          "n_full": 200,
+          "by_difficulty": {
+            "medium": {
+              "n": 60,
+              "bleu": 49.23,
+              "chrf": 42.67
+            },
+            "hard": {
+              "n": 65,
+              "bleu": 40.1,
+              "chrf": 34.88
+            },
+            "easy": {
+              "n": 39,
+              "bleu": 60.62,
+              "chrf": 54.04
+            }
+          }
+        },
+        {
+          "model": "MiMo-v2.6-flash",
+          "condition": "strict",
+          "n": 164,
+          "bleu": 32.26,
+          "chrf": 28.05,
+          "bleu_full": 33.36,
+          "chrf_full": 28.9,
+          "n_full": 200,
+          "by_difficulty": {
+            "medium": {
+              "n": 60,
+              "bleu": 36.92,
+              "chrf": 32.12
+            },
+            "hard": {
+              "n": 65,
+              "bleu": 26.65,
+              "chrf": 23.57
+            },
+            "easy": {
+              "n": 39,
+              "bleu": 41.6,
+              "chrf": 35.1
+            }
+          }
+        },
+        {
+          "model": "Qwen3.8-flash",
+          "condition": "strict",
+          "n": 164,
+          "bleu": 18.58,
+          "chrf": 16.92,
+          "bleu_full": 19.06,
+          "chrf_full": 17.22,
+          "n_full": 200,
+          "by_difficulty": {
+            "medium": {
+              "n": 60,
+              "bleu": 24.09,
+              "chrf": 21.05
+            },
+            "hard": {
+              "n": 65,
+              "bleu": 13.43,
+              "chrf": 13.13
+            },
+            "easy": {
+              "n": 39,
+              "bleu": 22.99,
+              "chrf": 20.91
+            }
+          }
+        },
+        {
+          "model": "MiMo-v2.6-flash",
+          "condition": "plain",
+          "n": 164,
+          "bleu": 4.09,
+          "chrf": 9.48,
+          "bleu_full": 4.07,
+          "chrf_full": 9.58,
+          "n_full": 200,
+          "by_difficulty": {
+            "medium": {
+              "n": 60,
+              "bleu": 4.51,
+              "chrf": 10.57
+            },
+            "hard": {
+              "n": 65,
+              "bleu": 3.77,
+              "chrf": 8.42
+            },
+            "easy": {
+              "n": 39,
+              "bleu": 3.93,
+              "chrf": 10.25
+            }
+          }
+        },
+        {
+          "model": "Qwen3.8-flash",
+          "condition": "plain",
+          "n": 164,
+          "bleu": 2.45,
+          "chrf": 6.31,
+          "bleu_full": 2.45,
+          "chrf_full": 6.36,
+          "n_full": 200,
+          "by_difficulty": {
+            "medium": {
+              "n": 60,
+              "bleu": 3.84,
+              "chrf": 8.92
+            },
+            "hard": {
+              "n": 65,
+              "bleu": 1.64,
+              "chrf": 4.65
+            },
+            "easy": {
+              "n": 39,
+              "bleu": 2.27,
+              "chrf": 6.58
+            }
+          }
+        }
+      ],
+      "full": [],
+      "by_difficulty": {}
+    },
+    "zh2za": {
+      "clean": [
+        {
+          "model": "v10 (ours, 9B)",
+          "condition": "plain",
+          "n": 164,
+          "bleu": 28.95,
+          "chrf": 60.17,
+          "bleu_full": 32.2,
+          "chrf_full": 61.84,
+          "n_full": 200,
+          "by_difficulty": {
+            "medium": {
+              "n": 60,
+              "bleu": 37.41,
+              "chrf": 65.49
+            },
+            "hard": {
+              "n": 65,
+              "bleu": 20.5,
+              "chrf": 55.15
+            },
+            "easy": {
+              "n": 39,
+              "bleu": 41.48,
+              "chrf": 66.69
+            }
+          }
+        },
+        {
+          "model": "GLM-5.3-flash",
+          "condition": "plain",
+          "n": 163,
+          "bleu": 9.52,
+          "chrf": 40.65,
+          "bleu_full": 11.1,
+          "chrf_full": 41.9,
+          "n_full": 199,
+          "by_difficulty": {
+            "medium": {
+              "n": 60,
+              "bleu": 12.26,
+              "chrf": 44.72
+            },
+            "hard": {
+              "n": 64,
+              "bleu": 4.77,
+              "chrf": 35.3
+            },
+            "easy": {
+              "n": 39,
+              "bleu": 19.42,
+              "chrf": 51.56
+            }
+          }
+        },
+        {
+          "model": "DeepSeek-v4-flash",
+          "condition": "strict",
+          "n": 164,
+          "bleu": 11.27,
+          "chrf": 40.4,
+          "bleu_full": 12.82,
+          "chrf_full": 41.89,
+          "n_full": 200,
+          "by_difficulty": {
+            "medium": {
+              "n": 60,
+              "bleu": 13.61,
+              "chrf": 42.14
+            },
+            "hard": {
+              "n": 65,
+              "bleu": 5.51,
+              "chrf": 36.29
+            },
+            "easy": {
+              "n": 39,
+              "bleu": 28.09,
+              "chrf": 53.05
+            }
+          }
+        },
+        {
+          "model": "DeepSeek-v4-flash",
+          "condition": "plain",
+          "n": 164,
+          "bleu": 10.82,
+          "chrf": 35.66,
+          "bleu_full": 12.02,
+          "chrf_full": 36.67,
+          "n_full": 200,
+          "by_difficulty": {
+            "medium": {
+              "n": 60,
+              "bleu": 13.12,
+              "chrf": 38.49
+            },
+            "hard": {
+              "n": 65,
+              "bleu": 5.88,
+              "chrf": 31.11
+            },
+            "easy": {
+              "n": 39,
+              "bleu": 24.2,
+              "chrf": 46.01
+            }
+          }
+        },
+        {
+          "model": "Qwen3.8-flash",
+          "condition": "strict",
+          "n": 164,
+          "bleu": 0.55,
+          "chrf": 21.81,
+          "bleu_full": 0.56,
+          "chrf_full": 22.03,
+          "n_full": 200,
+          "by_difficulty": {
+            "medium": {
+              "n": 60,
+              "bleu": 0.77,
+              "chrf": 23.66
+            },
+            "hard": {
+              "n": 65,
+              "bleu": 0.44,
+              "chrf": 20.31
+            },
+            "easy": {
+              "n": 39,
+              "bleu": 1.49,
+              "chrf": 22.79
+            }
+          }
+        },
+        {
+          "model": "Qwen3.8-flash",
+          "condition": "plain",
+          "n": 164,
+          "bleu": 0.38,
+          "chrf": 20.16,
+          "bleu_full": 0.38,
+          "chrf_full": 20.39,
+          "n_full": 200,
+          "by_difficulty": {
+            "medium": {
+              "n": 60,
+              "bleu": 0.32,
+              "chrf": 19.61
+            },
+            "hard": {
+              "n": 65,
+              "bleu": 0.5,
+              "chrf": 20.36
+            },
+            "easy": {
+              "n": 39,
+              "bleu": 1.43,
+              "chrf": 21.04
+            }
+          }
+        },
+        {
+          "model": "MiMo-v2.6-flash",
+          "condition": "plain",
+          "n": 164,
+          "bleu": 0.06,
+          "chrf": 9.81,
+          "bleu_full": 0.1,
+          "chrf_full": 9.68,
+          "n_full": 200,
+          "by_difficulty": {
+            "medium": {
+              "n": 60,
+              "bleu": 0.07,
+              "chrf": 9.67
+            },
+            "hard": {
+              "n": 65,
+              "bleu": 0.06,
+              "chrf": 10.28
+            },
+            "easy": {
+              "n": 39,
+              "bleu": 0.11,
+              "chrf": 8.87
+            }
+          }
+        }
+      ],
+      "full": [],
+      "by_difficulty": {}
+    }
+  },
+  "bootstrap": {
+    "za2zh": [
+      {
+        "a": "v10 (ours, 9B) [plain]",
+        "b": "DeepSeek-v4-flash [plain]",
+        "diff": 0.19,
+        "ci": [
+          -2.44,
+          2.81
+        ],
+        "p": 0.886,
+        "verdict": "未检出差异",
+        "mde": 3.76,
+        "n_common": 164
+      },
+      {
+        "a": "v10 (ours, 9B) [plain]",
+        "b": "GLM-5.3-flash [plain]",
+        "diff": 0.72,
+        "ci": [
+          -1.87,
+          3.39
+        ],
+        "p": 0.596,
+        "verdict": "未检出差异",
+        "mde": 3.79,
+        "n_common": 161
+      },
+      {
+        "a": "v10 (ours, 9B) [plain]",
+        "b": "Qwen3.8-flash [plain]",
+        "diff": 27.73,
+        "ci": [
+          24.75,
+          30.85
+        ],
+        "p": 0.0,
+        "verdict": "显著",
+        "mde": 4.3,
+        "n_common": 164
+      },
+      {
+        "a": "v10 (ours, 9B) [plain]",
+        "b": "MiMo-v2.6-flash [plain]",
+        "diff": 30.15,
+        "ci": [
+          27.15,
+          33.41
+        ],
+        "p": 0.0,
+        "verdict": "显著",
+        "mde": 4.4,
+        "n_common": 164
+      }
+    ],
+    "zh2za": [
+      {
+        "a": "v10 (ours, 9B) [plain]",
+        "b": "DeepSeek-v4-flash [plain]",
+        "diff": 24.22,
+        "ci": [
+          20.9,
+          27.63
+        ],
+        "p": 0.0,
+        "verdict": "显著",
+        "mde": 4.77,
+        "n_common": 164
+      },
+      {
+        "a": "v10 (ours, 9B) [plain]",
+        "b": "GLM-5.3-flash [plain]",
+        "diff": 19.19,
+        "ci": [
+          17.07,
+          21.41
+        ],
+        "p": 0.0,
+        "verdict": "显著",
+        "mde": 3.09,
+        "n_common": 163
+      },
+      {
+        "a": "v10 (ours, 9B) [plain]",
+        "b": "Qwen3.8-flash [plain]",
+        "diff": 40.99,
+        "ci": [
+          38.63,
+          43.39
+        ],
+        "p": 0.0,
+        "verdict": "显著",
+        "mde": 3.39,
+        "n_common": 164
+      },
+      {
+        "a": "v10 (ours, 9B) [plain]",
+        "b": "MiMo-v2.6-flash [plain]",
+        "diff": 50.95,
+        "ci": [
+          48.52,
+          53.39
+        ],
+        "p": 0.0,
+        "verdict": "显著",
+        "mde": 3.45,
+        "n_common": 164
+      }
+    ]
+  }
+}

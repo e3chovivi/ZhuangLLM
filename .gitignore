@@ -1,0 +1,35 @@
+# 大文件与敏感信息
+*.xlsx
+*.xls
+*.zip
+*.tar
+*.tar.gz
+*.7z
+*.pyc
+__pycache__/
+
+# 数据产物
+最终训练数据/
+增强数据_同义反义/
+curriculum/
+训练混合集/
+测试集/
+*年清洗结果/
+归档_中间产物/
+向量模型/
+v10_adapter/
+*.jsonl
+*.json
+
+# 敏感信息
+.env
+*key*.txt
+*token*
+*账号*
+*密码*
+config.json
+
+# 例外：规则库、评测结果、自建测试集要保留
+!rules/grammar_rules.jsonl
+!eval/results/*.json
+!data/test_sets/*.jsonl
