@@ -1,223 +1,168 @@
-# ZhuangLLM — Zhuang–Chinese Bilingual Translation with Automated Data Engineering
+# Human-Feedback-Driven Agentic Data Engineering for Zhuang–Chinese Translation
 
-**[中文](#中文) | [English](#english)**
+**ZhuangLLM** — code, data and evaluation suite. Preprint / technical report, not peer-reviewed.
 
-> A longitudinal practice record: can a usable translation model be built for a language with no native-speaker annotation team, no existing data pipeline, and no strong teacher model — using automation alone?
-
----
-
-## 中文
-
-### 这是什么
-
-壮汉双向翻译的开源研究记录。核心问题：**一门既没有标注人力、也没有强教师的语言，能不能靠自动化管线做出可用的翻译模型？**
-
-内容包括：完整数据工程链路、11 轮增量训练、**7 项失败实验**、自建测试集，以及论文五章（中文 + 英文）。
-
-### 一句话结论
-
-9B 模型在**中文→壮语**方向领先该档最强 plain 对照 **16.00–20.61 chrF 分**（三档难度均 p<0.001）；在**壮语→中文**方向与 DeepSeek、GLM 的差异落在噪声内（最小可检测效应 3.76–4.21 chrF，**未检出显著差异，不等于等价**）。
-
-在 ZhuangBench 上，原论文 Table 1 的两个方向最高值为 16.4 / 31.9 BLEU；本工作在 200 题全量为 **32.20 / 47.06**，在更严格的 164 题下为 **28.95 / 46.06**。据检索（ACL Anthology + arXiv cs.CL，截至 2026-10），未见到该基准上报告绝对分数的其他公开工作。对照边界见论文 §4.6.3。
-
-> 本文只做数值对照，**不使用"最强""SOTA""碾压"等评价性表述**——这类词隐含"已穷尽所有方案"，而本文并未穷尽。
-
-### 快速开始
-
-```bash
-git clone https://github.com/e3chovivi/zhuangllm.git
-cd zhuangllm
-
-python3 -m pip install sacrebleu
-
-# 查看自建测试集
-head -1 data/test_sets/zhuangbench_ours_zw2zh_226.jsonl | python3 -m json.tool
-
-# 复算 ZhuangBench 官方结果
-python3 -c "import json;d=json.load(open('eval/results/zhuangbench_official.json',encoding='utf-8'));print(d['results']['zh2za']['clean'][0])"
-```
-
-### 仓库结构
-
-```
-├── README.md                  # 本文件（中英双语）
-├── paper/
-│   ├── zh/                    # 论文五章 + 附录 B + 参考文献（中文）
-│   └── en/                    # Paper chapters 1–5 + Appendix B + References (English)
-├── data/test_sets/            # 自建测试集：226 条壮→汉 + 100 条汉→壮
-├── data_pipeline/             # 数据工程脚本（对齐 / 增强 / 排序）
-├── docs/                      # 技术记录（7 份，中文）
-├── eval/results/              # ZhuangBench 评测结果（机器可读）
-├── rules/grammar_rules.jsonl  # 292 条壮汉语法规则
-└── figs/                      # 论文配图（PDF 矢量 + PNG 预览）
-```
-
-### 数据说明
-
-本文的数据由两部分构成：
-
-- **项目自建语料**：由自动化管线在公开文本上构造出的结构化数据（对齐句对、带约束翻译、写作/续写、增强样本），属本文自有，随论文开放
-- **公开文本材料**：来自公开可获取的网络文本、政府公开文件与公开出版词典；著作权归原权利人，本文**不再分发原文或其可还原的片段**，仅报告规模与统计量
-
-**本仓库包含**：自建测试集、管线代码、语法规则库、评测结果、论文、配图。
-**本仓库不包含**：原始语料、完整词典、149,224 条训练数据、模型权重。
-
-### 自建测试集
-
-| 文件 | 条数 | 方向 | 参考译文来源 |
-|---|---:|---|---|
-| `zhuangbench_ours_zw2zh_226.jsonl` | 226 | 壮→汉 | 人工中文参考（`ref_provenance: human`） |
-| `zhuangbench_ours_zh2za_100.jsonl` | 100 | 汉→壮 | 人工壮语参考（`ref_provenance: human`） |
-
-226 条已做子串级去污染（原始 263 条）。字段与已知缺口见 `data/test_sets/README.md`。
-
-**使用限制**：仅限学术研究，不得用于商业用途。
-
-### 我们主张什么、不主张什么
-
-**主张**：
-1. 一门极低资源语言上的完整自动化数据工程实例（含工程量与失败清单）
-2. 在同一外部基准上给出微调路线的可达分数，并与免训练路线对照
-3. **7 项失败实验**与 **6 个评测口径陷阱**，每条都有可复算的数字
-
-**不主张**：
-- ❌ 新范式（agentic data engineering 是已有概念）
-- ❌ 新基准（ZhuangBench 由第三方发布）
-- ❌ 新模型架构（Qwen3.5-9B + QLoRA）
-- ❌ 原创词典/语料资源（均为公开材料整理）
-- ❌ 实现了 RSI（递归自我改进）
-- ❌ 优于某个具体方法（与 DiPMT++ 是路线对比，不是方法优劣）
-
-### 已知缺口（如实列出）
-
-| 项 | 状态 |
-|---|---|
-| 母语者人工评估 | **进行中**（Ref-Anchor-MQM 协议），结果待补 |
-| 同基座未微调对照 | 未做——这是"数据起作用"的唯一直接证据 |
-| 对齐质量 / 蒸馏占比消融 | 未做（需 2–3 次训练） |
-| 去污染 n-gram 级敏感性 | 只做了双侧，未做更严格判据 |
-
-### 引用
-
-```bibtex
-@misc{zhuangllm_2026,
-  title  = {ZhuangLLM: Zhuang-Chinese Bilingual Translation with Automated Data Engineering},
-  author = {Anonymous},
-  year   = {2026},
-  url    = {https://github.com/e3chovivi/zhuangllm}
-}
-```
-
-### 许可
-
-- 代码：见 `LICENSE`
-- 数据与语料边界：见 `DATA_LICENSE.md`
+[中文](README.zh.md) | English
 
 ---
 
-## English
+Zhuang has roughly 16 million speakers, but oral and written use are markedly asymmetric: many people speak it fluently, while relatively few command the Zhuang orthography well enough to read, write, and translate between Zhuang and Chinese. For a low-resource language this means very limited expert labour is available: the constraint is not a lack of native speakers, but a shortage of people able to convert spoken language into written text and then into parallel corpora.
 
-### What this is
+Existing human-written text is the main source of reference translations. Such text was produced for reading rather than for parallel-corpus construction, so it requires additional structuring before use in training: version identification, language identification, paragraph-boundary determination, character and alignment verification, and per-item quality grading. The difficulty is not that no one can make these judgments, but that every judgment requires someone literate in Zhuang; such people are few, so the unit cost is high and manual processing does not scale. Meanwhile, if a model is asked to rewrite and generate target sentences, its output has no independent criterion to check against, and errors enter the training set unverified.
 
-An open research record on Zhuang–Chinese bidirectional translation. The core question: **can a usable translation model be built for a language that has neither an annotation workforce nor a strong teacher model — using an automated pipeline alone?**
+The purpose of that labour is not data cleaning as such, but training a model that translates between Zhuang and Chinese, so that the language can share in the capabilities of current LLMs. This work defines the human role as **standard-setter and feedback provider** and assigns the repetitive, high-volume judgments to agents: 4,455 source documents (25.02M characters) → 149,224 training items → one 9B translation model; 213 scripts (~27,900 lines), one 24GB GPU, ~¥800. Every number below is reproducible.
 
-It contains the full data-engineering pipeline, 11 incremental training rounds, **7 negative-result experiments**, in-house test sets, and the paper in five chapters (Chinese and English).
+## 1. The problem: widespread spoken use, limited capacity for written translation
 
-### One-sentence result
+The bottleneck in Zhuang–Chinese translation is not whether anyone can judge, but that too few people can, at too high a unit cost — so existing text cannot be reliably converted into trainable, auditable data:
 
-The 9B model leads the strongest plain-prompt baseline in that difficulty split by **16.00–20.61 chrF** on **Chinese→Zhuang** (p<0.001 on all three splits). On **Zhuang→Chinese**, differences against DeepSeek and GLM fall within noise (minimum detectable effect 3.76–4.21 chrF — **no significant difference was detected; this does not mean equivalence**).
+- **Oral–written asymmetry.** About 16 million people use Zhuang, but relatively few command the written script well enough to read, write and translate. The missing resource is not native speakers, but the scarce labour able to turn spoken language into written, digital data — a general constraint for low-resource languages.
+- **Source text not organized as a parallel corpus.** Across 4,455 raw documents, Zhuang titles, Chinese titles and Zhuang bodies are interleaved; versions and paragraph boundaries must be determined document by document, so the text cannot be used directly as sentence-aligned samples.
+- **Judgment-intensive, hence costly.** Every document must be judged for language, alignment and quality, and every judgment requires a Zhuang-literate person; with so few such people, line-by-line processing does not scale.
+- **Generation is not auditable.** When a model rewrites and generates targets, the output has no independent criterion to check against, and errors are fixed into the training set unverified.
 
-On ZhuangBench, the highest figures in the original paper's Table 1 are 16.4 / 31.9 BLEU; this work reaches **32.20 / 47.06** on the full 200 items and **28.95 / 46.06** on the stricter 164-item subset. In our search (ACL Anthology + arXiv cs.CL, as of 2026-10) we found no other public work reporting absolute scores on this benchmark. Comparison boundaries are given in paper §4.6.3.
+**Limitations of existing approaches.** Manual item-by-item processing is bounded by the number of people literate in Zhuang. Direct prompting of general-purpose LLMs lacks Zhuang–Chinese parallel data and orthographic constraints; on our test set the Chinese→Zhuang chrF of the two API baselines is 35.66–40.65. Having a model generate target sentences leaves no independently checkable criterion.
 
-> This work performs numerical comparison only and **does not use evaluative terms such as "strongest", "state-of-the-art", or "dominates"** — such terms imply that all possible approaches have been exhausted, which this work does not claim.
+**Contributions.**
 
-### Quick start
+- **Method.** A human-feedback-driven agentic data-engineering pipeline: the judgment layer emits only verifiable labels and booleans, the generation layer is anchored in human text, and 79.3% of training targets involve no model.
+- **Model.** A 9B Zhuang–Chinese translation model reaching 62.76 chrF on Chinese→Zhuang, +19.19 over the direct-prompting baseline (95% CI [17.07, 21.41]).
+- **Artifacts.** Two human-reference test sets, 292 Zhuang–Chinese grammar rules, all predictions and scoring scripts, and seven negative results.
+
+The question is therefore not whether humans are involved, but where in the pipeline their involvement belongs.
+
+One step further: why spend that labour at all? Because the goal is a model, not clean data — one that brings low-resource translation into the capability range of current LLMs instead of leaving it as manual, line-by-line work. Data engineering is the instrument; the model is the deliverable.
+
+## 2. Method: humans set standards and give feedback; agents carry the throughput
+
+Data engineering is the instrument, not the goal. The goal is a usable Zhuang–Chinese translation model; the method adopted to reach it is **agentic data engineering**: humans set standards and provide feedback, agents execute, and the model is the learner.
+
+| Layer | Actor | Responsibility | Auditability |
+|---|---|---|---|
+| Judgment | Agent | Language ID, semantic alignment, quality checks — **labels, indices and booleans only** | Criteria derive from linguistic knowledge (orthography, dictionaries, Zhuang–Chinese script differences) and can be cross-checked independently |
+| Generation | Human text | Core training targets anchored to human originals | 79.3% (118,342/149,224) of training targets involve no model; 89.7% of answers are human originals |
+| Decision | Human | Source selection, spot checks, overturning a failed pipeline, fixing the evaluation protocol | All 14 human interventions listed; **2 of them corrected AI blind spots** |
+
+Human involvement is not formalistic review; it changed outcomes materially:
+
+- **Rebuilt the semantic alignment.** Human QC found a high rate of paragraph-level Zhuang–Chinese mismatch, and the alignment pipeline was rebuilt from scratch (6 iterations).
+- **Corrected the evaluation.** While examining za→zh capability, a test-set leak was found and a leak-free benchmark rebuilt; otherwise the headline result would have been inflated.
+- The remaining interventions — source selection, removal of two contaminated data blocks (9,668 items), spot-checking 69 aligned pairs (9 mismatched documents removed), adding the GLM baseline, and model selection across v1–v11 — are documented individually.
+
+Every agent output must be verifiable against an independent criterion. That is the fundamental difference from free generation: one judgment costs about **40 tokens per document**, rewriting costs about **4,000**. Beyond cost, what matters is whether the claim **can be falsified**.
+
+Where model generation is unavoidable (a controlled distillation supplement), its share is disclosed: 10.3% (15,441/149,224) of answers are model-generated; at file level, 20.7% of files derive from distillation, but half of those answers remain human Zhuang originals.
+
+The pipeline constructs 149,224 training items (+114 augmentation = 149,338) from 4,455 source documents (25.02M characters), using 213 scripts (~27,900 lines).
+
+![Data-engineering pipeline](figs/fig1_pipeline.png)
+
+*Colours denote data provenance: blue = human-written or human-decided, orange = AI judgment (labels only), red = AI-generated (controlled distillation only).*
+
+## 3. Results: the trained model (164-item decontaminated subset of ZhuangBench)
+
+| Model | zh→za BLEU / chrF | za→zh BLEU / chrF |
+|---|---|---|
+| **Ours, 70K single run (9B)** | **34.72 / 62.76** | 45.90 / 39.67 |
+| Ours, v10 multi-round (9B) | 28.95 / 60.17 | 46.06 / 40.03 |
+| GPT-6.2-sol | 10.02 / 40.80 | 41.66 / 37.96 |
+| DeepSeek-v4-flash | 11.27 / 40.40 | 47.57 / 41.92 |
+| GLM-5.3-flash | 9.52 / 40.65 | 42.65 / 40.45 |
+| MiMo-v2.6-flash | 0.06 / 9.81 | 32.26 / 28.05 |
+| Qwen3.8-flash | 0.55 / 21.81 | 18.58 / 16.92 |
+
+![Model comparison](figs/fig5_model_comparison.png)
+
+*BLEU and chrF on the same 164-item decontaminated subset. Baselines use the better of two prompting conditions (strict / plain) by chrF, a setting that favours the baselines. GPT-6.2-sol outputs were post-processed uniformly (Markdown labels and translator notes removed, first body block kept); 6 of 164 zh→za outputs were Chinese rather than Zhuang. GLM had 163 (zh→za) and 161 (za→zh) valid outputs. The Qwen3.5-9B base model scores near-zero BLEU zero-shot on this set (internal measurement).*
+
+**Chinese→Zhuang:** the 9B model's chrF is higher than every general-purpose model compared here in all three difficulty bands. Paired bootstrap vs GLM: **+19.19 chrF** (95% CI [17.07, 21.41], p<0.001); the per-band gains are +16.00 / +19.81 / +20.61 chrF (easy / hard / medium), all p<0.001.
+
+**Zhuang→Chinese:** no detectable difference overall (MDE ≈3.8 chrF) — but this is not "equivalence", and we do not report it as a win. On the medium band the model lags DeepSeek's strict prompt by 5.25 chrF (p=0.005).
+
+**Scaling:** a clean single 70K run adds +2.59 chrF over v10 (95% CI [+0.58, +4.80], p=0.011). The earlier "20K saturation" was a measurement failure, not a capability ceiling.
+
+**Cost:** roughly ¥800 in total — about ¥300 of DeepSeek API calls for data construction and about ¥500 of rented GPU time, on a single 24GB card with QLoRA.
+
+## 4. What you can reuse
+
+- **A parameterized pipeline** (`data_pipeline/`) for punctuation alignment and corpus construction on any parallel corpus of the same shape.
+- **Two human-reference test sets**: 222 items Zhuang→Chinese and 98 items Chinese→Zhuang (public versions; 226/100 internal, 6 items withheld for privacy). Substring-level decontaminated against training data.
+- **292 Zhuang–Chinese grammar rules** (`rules/grammar_rules.jsonl`), usable as prompts, constraints, or evaluation criteria.
+- **All predictions and scoring code** (`eval/results/`, `scripts/score_release.py`, `scripts/score_gpt.py`, `scripts/make_fig5.py`) — recompute every number and figure in this README with one command.
+- **A sentence-by-sentence review sheet** (`eval/review/zhuangbench_164_review.html`): for each of the 164 clean items, the source, human reference, our output, and five baseline outputs side by side, with sentence-level chrF. It is a single offline HTML file, so a linguist can audit it without running any code; raw baseline outputs are in `eval/results/baselines/`.
+- **Two retrieval models** released as weights on Hugging Face, both Apache-2.0: [`ZhuangLLM-embedding`](https://huggingface.co/e3chovivi/ZhuangLLM-embedding) (Zhuang→Chinese sentence retrieval; Recall@10 from 1.3% zero-shot to 68.4%) and [`ZhuangLLM-reranker`](https://huggingface.co/e3chovivi/ZhuangLLM-reranker) (re-orders retrieved candidates; Recall@1 0.507→0.663). Neither can generate text — they are analysis tools for your own corpus.
+- **A full negative-results inventory** — the part most papers delete.
+
+## 5. Negative results are part of the deliverable
+
+Seven approaches we tried and rejected, with numbers:
+
+| # | Attempt | Outcome |
+|---|---|---|
+| 1 | Back-translation from a weak self-trained model (v7) | Degraded quality |
+| 2 | Monolingual continued pretraining (v8) | Degraded quality |
+| 3 | Lexicon-injection prompting (2×2 four-arm) | Hurt both the fine-tuned and the API model |
+| 4 | Vector-retrieval reference injection | No gain end-to-end; significantly negative on near-duplicate subset |
+| 5 | Antonym substitution | Only 3 of the generated pairs were valid |
+| 6 | Mechanical paragraph pairing | 20 of 69 sampled pairs wrong (29%) |
+| 7 | Training-format drift (v11) | Correct new data still caused capability regression |
+
+If you are building data for a low-resource language, these are cheaper to read than to rediscover.
+
+## 6. Limits and roadmap
+
+- **No human evaluation yet.** The Ref-Anchor-MQM protocol is designed but not run; it will be released as a later version.
+- No random-sample control at equal data size.
+- Decontamination is exact-substring only; the in-house test sets are same-domain, not truly out-of-domain.
+- 100K/140K training points untested; single language, single model scale.
+- The translation model (9B adapter) is not released; its evaluation is fully reproducible from the predictions and test sets shipped here.
+- Retrieval weights are released; their model cards state the exact evaluation protocol and its limits.
+- Full construction and training scripts are available on request; this release ships the portable scoring code, predictions, and test sets.
+
+## 7. Reproduce
 
 ```bash
-git clone https://github.com/e3chovivi/zhuangllm.git
-cd zhuangllm
+pip install -r requirements.txt
 
-python3 -m pip install sacrebleu
+# Main table: 164-item clean subset, 5k / 20k / 70k arms
+python scripts/score_release.py --benchmark --arm 70k
 
-# Inspect the in-house test set
-head -1 data/test_sets/zhuangbench_ours_zw2zh_226.jsonl | python3 -m json.tool
+# In-house test sets (public 222 / 98)
+python scripts/score_release.py --selfbuilt
 
-# Read the ZhuangBench results
-python3 -c "import json;d=json.load(open('eval/results/zhuangbench_official.json',encoding='utf-8'));print(d['results']['zh2za']['clean'][0])"
+# Model-comparison figure and GPT-6.2-sol scores
+python scripts/make_fig5.py
+python scripts/score_gpt.py
+
+# Rebuild the sentence-level review sheet (HTML)
+python scripts/build_review_sheet.py
 ```
 
-### Repository layout
+## 8. Repository map
 
 ```
-├── README.md                  # This file (bilingual)
-├── paper/
-│   ├── zh/                    # 论文五章 + 附录 B + 参考文献（Chinese）
-│   └── en/                    # Paper chapters 1–5 + Appendix B + References (English)
-├── data/test_sets/            # In-house test sets: 226 za→zh + 100 zh→za
-├── data_pipeline/             # Data-engineering scripts (alignment / augmentation / ordering)
-├── docs/                      # Technical notes (7 files, Chinese)
-├── eval/results/              # ZhuangBench evaluation results (machine-readable)
-├── rules/grammar_rules.jsonl  # 292 Zhuang–Chinese grammar rules
-└── figs/                      # Paper figures (vector PDF + PNG preview)
+paper/                 full manuscripts (Chinese canonical; English working translation)
+paper/zh, paper/en/    chapter snapshots
+data/test_sets/        human-reference test sets + decontamination notes
+data_pipeline/         parameterized construction scripts
+rules/                 292 Zhuang–Chinese grammar rules
+eval/results/          predictions, ablations, official scores; baselines/ holds per-item baseline outputs
+eval/review/           sentence-level review sheet (HTML, for human reading)
+scripts/               scoring, figure, and review-sheet scripts
+figs/                  figures used by the paper
+docs/                  engineering logs, lessons, evaluation notes
 ```
 
-### Data statement
+## License and citation
 
-The data used here consist of two parts:
-
-- **Project-constructed corpora**: structured data (aligned sentence pairs, constrained-translation instances, writing/continuation samples, augmented items) generated by the automated pipeline over public text. This part is our own and is released with the paper.
-- **Public text materials**: taken from publicly accessible web text, public government documents, and publicly published dictionaries; copyright remains with the original rights holders. This work does **not** redistribute the source text or any reducible excerpt of it, and reports only scale and statistics.
-
-**Included**: in-house test sets, pipeline code, grammar rule base, evaluation results, the paper, and figures.
-**Not included**: the raw corpus, full dictionaries, the 149,224 training instances, and model weights.
-
-### In-house test sets
-
-| File | Items | Direction | Reference provenance |
-|---|---:|---|---|
-| `zhuangbench_ours_zw2zh_226.jsonl` | 226 | Zhuang→Chinese | Human Chinese reference (`ref_provenance: human`) |
-| `zhuangbench_ours_zh2za_100.jsonl` | 100 | Chinese→Zhuang | Human Zhuang reference (`ref_provenance: human`) |
-
-The 226 items have undergone substring-level decontamination (from an original 263). Fields and known gaps are documented in `data/test_sets/README.md`.
-
-**Usage restriction**: academic research only; not for commercial use.
-
-### What we claim and do not claim
-
-**We claim**:
-1. A complete automated data-engineering instance on an extremely low-resource language, including the engineering effort and a full failure list
-2. Scores reachable by the fine-tuning route on one external benchmark, compared against the training-free route
-3. **7 negative-result experiments** and **6 evaluation pitfalls**, each with reproducible numbers
-
-**We do not claim**:
-- ❌ A new paradigm (agentic data engineering is an existing concept)
-- ❌ A new benchmark (ZhuangBench is released by a third party)
-- ❌ A new model architecture (Qwen3.5-9B + QLoRA)
-- ❌ Original dictionary or corpus resources (all assembled from public materials)
-- ❌ That recursive self-improvement (RSI) was achieved
-- ❌ Superiority over any specific method (the DiPMT++ comparison is between routes, not a claim of method superiority)
-
-### Known gaps (stated honestly)
-
-| Item | Status |
-|---|---|
-| Native-speaker human evaluation | **In progress** (Ref-Anchor-MQM protocol); results pending |
-| Same-base un-fine-tuned control | Not done — this is the only direct evidence that the data is doing the work |
-| Alignment-quality / distillation-ratio ablations | Not done (each requires 2–3 training runs) |
-| n-gram-level decontamination sensitivity | Only the two-sided criterion was run |
-
-### Citation
+Code Apache-2.0; paper CC BY 4.0; in-house test sets for non-commercial research use (see `DATA_LICENSE.md`). Third-party content and takedown: `NOTICE.md`; sources: `SOURCES.md`.
 
 ```bibtex
 @misc{zhuangllm_2026,
-  title  = {ZhuangLLM: Zhuang-Chinese Bilingual Translation with Automated Data Engineering},
+  title  = {Human-Feedback-Driven Agentic Data Engineering for Zhuang–Chinese Translation},
   author = {Anonymous},
   year   = {2026},
-  url    = {https://github.com/e3chovivi/zhuangllm}
+  note   = {Preprint / technical report, not peer-reviewed},
+  url    = {https://github.com/e3chovivi/ZhuangLLM}
 }
 ```
-
-### License
-
-- Code: see `LICENSE`
-- Data and corpus boundaries: see `DATA_LICENSE.md`

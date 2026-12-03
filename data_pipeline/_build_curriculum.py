@@ -34,10 +34,10 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
 
 # 数据目录：默认当前工作目录，可用环境变量 ZHUANG_DATA_DIR 指定。
-# 需要放置：最终训练数据/、增强数据_同义反义/（可选）
+# 需要放置：train_data/、train_data/augment/（可选，可用 ZHUANG_TRAIN_DIR / ZHUANG_AUGMENT_DIR 覆盖）
 BASE = os.environ.get("ZHUANG_DATA_DIR", os.getcwd())
-SRC = os.path.join(BASE, "最终训练数据")
-AUG = os.path.join(BASE, "增强数据_同义反义")
+SRC = os.environ.get("ZHUANG_TRAIN_DIR", os.path.join(BASE, "train_data"))
+AUG = os.environ.get("ZHUANG_AUGMENT_DIR", os.path.join(BASE, "train_data", "augment"))
 OUT = os.path.join(BASE, "curriculum")
 os.makedirs(OUT, exist_ok=True)
 

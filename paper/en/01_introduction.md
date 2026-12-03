@@ -1,6 +1,18 @@
+# Human-Feedback-Driven Agentic Data Engineering for Zhuang–Chinese Translation
+
+> **Synchronization note**: This English version is an extended working translation. Where its section structure or reported numbers differ from the Chinese canonical (`论文_中文全稿_2026-11-03.md`), the Chinese canonical prevails.
+
+
+## Abstract
+
+Zhuang, spoken by roughly 16 million people, is still treated by public benchmarks as a language that no large model supports. The binding constraint is not a shortage of speakers but of people who command the written script: human-written Zhuang–Chinese text exists, yet it was not produced for parallel-corpus construction, and turning it into auditable training data requires many judgments that each demand Zhuang literacy, at a unit cost that does not scale. Existing low-resource data engineering is largely unauditable, and choices about normalization, decontamination, and metric aggregation can reverse conclusions. We propose a data-engineering paradigm that separates judgment from generation: AI performs only cross-verifiable judgments (language identification, alignment, quality control), emitting labels or booleans; core training targets are anchored to human text; and key trade-offs remain human decisions, documented as 14 interventions. From 4,455 source documents and two reference dictionaries we build 149,224 training items and fine-tune Qwen3.5-9B with QLoRA on a single 24GB GPU. On the 164-item decontaminated ZhuangBench subset, the 9B model reaches 28.95 BLEU / 60.17 chrF for Chinese→Zhuang, significantly above the best-scoring API baseline (chrF 60.17 vs 40.65), while Zhuang→Chinese overall shows no detectable difference from API models. A clean single-run 70K model improves Chinese→Zhuang to 34.72/62.76 (+2.59 chrF, p=0.011), showing that the earlier “20K saturation” was a measurement failure, not a capability ceiling. In settings without a reliable teacher, progress depends as much on auditable data construction and evaluation as on model scale. We release evaluation code, predictions, test sets, and the full list of negative results.
+
+**Keywords**: extremely low-resource machine translation; Zhuang; data engineering; separating judgment from generation; evaluation contamination; auditable AI
+
+---
+
 # Chapter 1 Introduction
 
-> Status: draft (2026-10-28). All evaluation figures in this chapter can be reproduced with the recomputation commands in Appendix B.
 
 ---
 
@@ -24,182 +36,190 @@ In other words: **the problem is not that no one speaks this language, but that 
 
 Information processing for Zhuang did not start late, but publicly available results are limited. According to a survey by the Chinese Information Processing Society of China (CIPS), industry and sectoral institutions successively launched Chinese–Zhuang neural machine translation and speech translation systems between 2017 and 2018. According to the technical analysis in that survey, the limited effectiveness of these systems has three structural causes:
 
-- **Small and sparse corpora.** The new Zhuang orthography was only promoted from 1982; the available text consists mainly of translations of government documents, with limited scale and a single domain.
-- **Large dialect divergence.** Zhuang comprises 13 dialect areas, with the standard pronunciation based on the Wuming variety; covering standard Zhuang alone cannot address actual usage scenarios.
-- **No mature toolchain.** Tokenisation, part-of-speech tagging, and syntactic parsing—infrastructure that comes "for free" in high-resource languages—must be built from scratch for Zhuang.
+- **Corpora are small and sparse.** The standard Zhuang orthography was only promoted from 1982 onwards; the available texts are mainly official translation documents—limited in scale and narrow in domain.
+- **Dialect divergence is large.** Zhuang has 13 dialect areas, with Wuming as the standard pronunciation; standard Zhuang alone cannot cover real usage scenarios.
+- **There is no mature toolchain.** Segmentation, part-of-speech tagging, and syntactic parsing—in infrastructure that is "free" for high-resource languages—must be built from scratch for Zhuang.
 
-By 2026, general-purpose large models can indeed "speak a little" Zhuang, but a clear gap to usability remains. Our measurements on the same benchmark illustrate this "usable but not yet stable" state: with naive prompting, DeepSeek-v4-flash reaches 10.82 BLEU / 35.66 chrF on Chinese→Zhuang, an order-of-magnitude improvement over GPT-4's zero-shot result, but **22 of 200 outputs were truncated and 20 contained non-target-language material** (digits, English, or Chinese mixed in). In other words, the model can emit Zhuang words, but it cannot yet reliably "write a passage of Zhuang".
+By 2026, general-purpose large models do "speak a little" Zhuang, but remain visibly short of usability. Our own measurements on the same benchmark illustrate this "usable but unstable" state: under plain prompting, DeepSeek-v4-flash reaches 10.82 BLEU / 35.66 chrF on Chinese→Zhuang—an order-of-magnitude improvement over GPT-4's zero-shot—but **of its 200 outputs, 22 are truncated and 20 carry non-target-language material** (digits, English, or Chinese). In other words, the model can emit Zhuang words, yet cannot yet stably "write a passage" in Zhuang.
 
-This is the starting point of this work: **a language with 1,800万 (18 million) speakers lacks not speakers but data; and the reason data are lacking is not that nobody is willing to produce them, but that "producing data" is itself extremely difficult.**
+This is the starting point this paper faces: **for a language with speakers on the order of 16 million, what is missing is not speakers but data; and the reason data is missing is not that nobody is willing, but that "making data" is itself too hard.**
 
-### 1.1.2 Why it is "hard": two of three preconditions are missing
+### 1.1.2 Why it is hard—two of the three preconditions are missing
 
-Machine translation for low-resource languages currently follows three mainstream routes, each with a hard precondition (see Chapter 2 for details):
+There are three mainstream routes to machine translation for low-resource languages, each with a hard precondition (details in Chapter 2):
 
 | Route | Typical practice | Precondition |
 |---|---|---|
-| Continued pre-training + fine-tuning | Continue pre-training on monolingual corpora, then SFT on a small parallel corpus | Requires **monolingual** corpora of some scale |
-| Data synthesis (back-translation / distillation) | Translate monolingual corpora with a strong model to create pseudo-parallel data | Requires a **sufficiently strong teacher model** |
-| Prompt-based in-context learning | Insert dictionaries, example sentences, and grammar rules into the prompt | Requires a **usable linguistic resource package** |
+| Continued pretraining + fine-tuning | Continued pretraining on monolingual corpora, then SFT with a small parallel corpus | Requires a certain scale of **monolingual** corpora |
+| Data synthesis (back-translation / distillation) | Using a strong model to translate monolingual corpora into pseudo-parallel data | Requires a **sufficiently strong teacher model** |
+| Prompt-based in-context learning | Stuffing dictionaries, examples, and grammar rules into the prompt | Requires a **usable linguistic resource pack** |
 
-For Zhuang, the situation is this: monolingual corpora have accumulated to some extent (publicly accessible web text together with project-constructed corpora), but **the teacher model is weak** (general models fail almost completely in the zero-shot setting, and data generated with them would teach the student their errors along with everything else), and **the linguistic resource package is incomplete** (there is no public syntactically annotated treebank, and the dictionaries, while publicly available, lack a structured electronic format).
+Zhuang's situation is this: monolingual corpora have accumulated to a degree (public web text and project-built corpora), but the **teacher model is weak** (general models are near-defunct zero-shot, and data generated with it inherits its errors together with them), and the **linguistic resource pack is incomplete** (there is no public syntactic treebank; dictionaries exist in published versions but lack structured electronic formats).
 
-Only one route therefore remains: **construct the training data ourselves from the raw corpus.** That is, data engineering.
+That leaves only one route: **build the training data yourself, out of the raw corpora.** That is data engineering.
 
-And this is precisely the step widely regarded as the hardest to automate. In a 2026 discussion of recursive self-improvement (RSI), Solar-Lezama of MIT judged that most of today's work on improving models is data collection—paying people to produce and judge training outputs, or building pipelines that generate data automatically—**and that such tasks resist automation precisely because they require humans to identify the blind spots and limitations of existing models** (*Is Recursive Self-Improvement Really Here?*, CACM, 2026-07).
+And this is precisely the step widely acknowledged as hardest to automate. In a 2026 discussion of recursive self-improvement (RSI), MIT's Solar-Lezama offered the judgment that most of the work of improving models today is data collection—paying people to produce and judge training outputs, or building pipelines that generate data automatically—**and that such tasks resist automation precisely because they require humans to identify the blind spots and limitations of existing models** (*Is Recursive Self-Improvement Really Here?*, CACM, 2026-11; online 2026-10-15).
 
-A language with no native-speaker annotation team and no ready-made pipeline must build its own data; and industry consensus holds that building data requires a human in the loop. **This work operates on exactly this contradiction.**
+A language with no large-scale annotation workforce and no ready-made pipelines must build its own data; and data building is a task the field holds must keep humans in the loop. **This paper works precisely on this contradiction.**
 
 ---
 
-## 1.2 Approach: let AI judge, not generate
+## 1.2 Our claim: linguistically-guided agentic data engineering
 
-We made a deliberate choice: **use large models for every key judgement in data construction, but refuse to use them wherever content must be produced.**
+The claim of this paper is a **division-of-labor proposition**, not a "fully automatic" proposition: data engineering on an extremely low-resource language should not pursue the absence of humans, but should split the work explicitly into three layers, assigning each layer to the party best suited to it.
 
-Concretely, the models are asked to answer questions such as:
+And this division rests on a premise that is easily overlooked: **the agent can make judgments only because linguistics has first defined "what counts as correct."** Language identification rests on Zhuang orthography and the structural difference between Zhuang and Chinese scripts (implemented as a line-level language-composition criterion); constrained translation rests on dictionary semantics (dictionary matches injected into the prompt as references); alignment and quality control rest on enumerable, cross-checkable error types (mismatches, omissions, injected footnotes). **Linguistics supplies the criteria; the agent supplies the throughput—AI is the auxiliary executor, and linguistic knowledge is the core asset of this method** (its engineered forms are in §1.4.1 and throughout Chapter 3). We call this pattern **linguistically-guided agentic data engineering** (the concrete content of "human guidance" being linguistic knowledge and human decisions).
 
-- Is the body of this article Zhuang, Chinese, or alternating Zhuang–Chinese? (classification)
-- Are these two paragraphs translations of each other? (alignment)
-- Does this translation contain omissions, misalignment, or grammatical errors? (quality control)
-- After normalising this title, is it another instalment of the same serial? (aggregation)
+| Layer | Who performs it | Rationale |
+|---|---|---|
+| **Judgment layer** (classification / alignment / quality control) | LLM agents execute it automatically; outputs are only labels / indices / booleans | The criteria for judgment themselves come from linguistic knowledge (orthography, script structure, dictionaries); judgment outputs can be cross-checked against independent criteria; output tokens are ~two orders of magnitude lower than "rewrite it once" |
+| **Generation layer** (training-target text) | Anchored to human-written public text; controlled distillation accounts for only 10.3% and is reported as such | A student model's capability ceiling is fixed by its training targets: train on model translations and the ceiling becomes the teacher |
+| **Decision layer** (source selection, deletion, trade-offs, model selection) | Entirely human—14 interventions across the project, 2 of which corrected blind spots of the AI pipeline | Identifying blind spots of existing systems is precisely what current AI is least reliable at (Solar-Lezama, CACM 2026) |
 
-What the models are **not permitted** to do is translate Zhuang into Chinese and then treat that translation as a training target.
+**Academic positioning**: this claim shares its root with the "high-quality data + small parameter count matches large models" line represented by Seed-X (ByteDance, arXiv:2507.13618), but its preconditions differ—Seed-X covers 28 languages, all with abundant corpora and reliable base models, whereas Zhuang has neither, and the teacher model itself is unreliable. This paper therefore studies the situation that line does not cover: **when the teacher is unavailable, how human linguistic knowledge and human decisions substitute for the teacher, constraining agents into reliable data engineers.** The two routes' key assets differ: Seed-X's assets are data scale and compute; this work's asset is linguistic knowledge—bidirectional dictionary entries (the construction basis of the dictionary and constrained-translation data) and Zhuang orthography/script-structure knowledge (the language-identification criteria)—which fills the judgment gap left by the absent teacher. Relatedly, the original ZhuangBench paper concluded, from training-free experiments, that in-context learning "approaches or even exceeds small-model fine-tuning"; this paper provides a numerical comparison of the fine-tuning route on the same benchmark (Chinese→Zhuang BLEU 16.4 → 28.95), a direct test of that judgment (boundaries in 4.6.3). An earlier prototype (2024–2025, Qwen2.5-7B + QLoRA) reached 6.73 BLEU / 38.15 chrF on the same benchmark: it entered the training-free range but did not exceed its best BLEU.
 
-> **Caveat—a point that must be stated precisely**: The teacher model did participate in the generation of **source sentences**—among the 15,441 Chinese→Zhuang samples in `distill_trans_ZY2ZW`, the Chinese source sentences were generated by DeepSeek and the Zhuang answers are human originals. But **the training targets (answers) are still human text**.
-> The accurate formulation is therefore "the teacher contributes no training target", not "the teacher contributes not a single word". The effect of this 10.3% of the data on the results
-> **has not been examined by a proportion ablation** (see 5.5.3).
+Concretely, the questions the model is asked are **judgment** questions:
 
-This distinction is not pedantic; it has testable consequences. If the training targets were generated by the teacher model, the capability ceiling of a 9B student would be locked by the teacher—no amount of training could surpass it. In our core translation data, by contrast, all answers come from human-written public texts: official bilingual materials and publicly published Zhuang–Chinese dictionaries. **The teacher model contributes only the judgement "whether these two passages are a pair", not a single word of translation.**
+- Is the body of this document Zhuang, Chinese, or alternating Zhuang–Chinese? (classification)
+- Are these two paragraphs mutual translations? (alignment)
+- Does this translation contain omissions, mismatches, or grammatical errors? (quality control)
+- After normalization, is this title another instalment of the same serial? (aggregation)
 
-Under this principle we built a complete pipeline:
+What the model is **not allowed** to do: translate Zhuang into Chinese and then use that translation as a training target.
+
+> **One point that must be stated precisely**: the teacher model did contribute one form of **source-sentence** generation—among the 15,441 Chinese→Zhuang samples of `distill_trans_ZY2ZW`, the Chinese source sentences were generated by DeepSeek while the Zhuang answers are human originals. But **the training targets (the answers) remain human text**. The accurate statement is therefore "the teacher contributes no training target", not "the teacher contributes not a single character". The effect of this 10.3% of the data on the results has **not been ablated** (see 5.5.4).
+
+This distinction is not pedantry; it has testable consequences. If the training targets are teacher-generated, the 9B student model's output distribution is bounded by the teacher—it can at best approximate the teacher, and may fall short because of learning loss. Our core translation data, by contrast, takes all its answers from human-written texts rather than from model output. **The teacher model contributes only the judgment of "are these two a pair", and not a single character of translation.**
+
+Under this division-of-labor principle we built a complete chain:
 
 ```
-4,455 raw articles (2,502万字 / 25.02 million characters)
-  ↓ LLM classification (emits only a category label, not the body text)
-Pure Zhuang 3,411 / Zhuang–Chinese parallel articles 656 / Pure Chinese 388
-  ↓ title-anchor aggregation + semantic alignment (6 iterations) + quality control (1,199 mismatches removed)
-  ↓ pure-code construction (seven construction scripts, writing 4 task directories) + controlled distillation supplementation
-149,224 training instances (+114 augmented = 149,338)
-  ↓ Qwen3.5-9B + QLoRA (v1→v11, 11 incremental continued-training rounds)
-v10 (adopted as final)
-  ↓ ZhuangBench external benchmark (164 clean items)
+4,455 raw documents (25.02 million characters)
+  ↓ LLM classification (emits only a class label, never body text)
+Zhuang-only 3,411 / Zhuang–Chinese bilingual 656 / Chinese-only 388
+  ↓ Title-anchor aggregation + semantic alignment (6 iterations); abandoned mechanical batch: 1,199 issues; semantic rebuild 2,333 + non-risk 347 = 2,680 pairs
+  ↓ Pure-code construction (five task classes entering final data; two scripts deleted; 4 task directories) + controlled distillation supplement
+149,224 training items (+114 augmented = 149,338)
+  ↓ Qwen3.5-9B + QLoRA (v1→v11, 11 incremental rounds)
+v10 (final selection)
+  ↓ ZhuangBench external benchmark (164 decontaminated items)
 Chinese→Zhuang chrF 60.17 / BLEU 28.95; Zhuang→Chinese chrF 40.03 / BLEU 46.06
 ```
 
 **Measured results of this work**:
 
-- **Chinese→Zhuang**: v10 achieves chrF **60.17**, ahead of the strongest API baseline GLM (40.65) by **19.19 points** (mean difference in paired sentence-level chrF, 95% CI [17.07, 21.41], p<0.001), and ahead of DeepSeek (35.66) by 24.22 points; BLEU is 28.95, 2.7 times DeepSeek's 10.82. The lead is significant at all three difficulty levels (see the empirical bootstrap in 4.3.1).
-- **Zhuang→Chinese**: **no significant difference was detected** relative to DeepSeek (40.03 vs 40.50) or GLM (40.45) (p=0.886 / 0.597, minimum detectable effect (MDE) 3.76–4.21 chrF). It must be stated that "no difference was detected" does not mean "equivalent"; at this sample size, differences below 3.8 points cannot be detected.
-- **Numerical comparison with published results**: on ZhuangBench, the highest figures reported in the original paper's Table 1 are 16.4 BLEU (Chinese→Zhuang) and 31.9 BLEU (Zhuang→Chinese). This work reaches 32.20 and 47.06 on the full 200 items, and 28.95 and 46.06 on the **stricter 164-item** subset. In our search (ACL Anthology + arXiv cs.CL, as of 2026-10) we found no other public work reporting absolute scores on this benchmark. Comparison boundaries are given in 4.6.3.
-- **Degree of human involvement**: the full pipeline comprises **205 scripts / 26,945 lines** (excluding snapshot backups and figure scripts; 134 / 17,331 in the root directory), of which 39 scripts in the root directory call LLM APIs directly. Humans made **three key decisions** (choice of base model, organisation of the data, and number of training rounds; plus several sampling checks and decisions on data-source inclusion), and **annotated not a single instance**.
+- **Chinese→Zhuang**: v10 reaches chrF **60.17**, leading the best-scoring plain API comparator GLM (40.65) by **19.19 points** (paired sentence-level chrF mean difference, 95% CI [17.07, 21.41], p<0.001) and DeepSeek (35.66) by 24.22 points; BLEU 28.95, i.e., 2.7× DeepSeek (10.82). All three difficulty tiers lead significantly (measured bootstrap in 4.3.1).
+- **Zhuang→Chinese**: **no significant difference detected** against DeepSeek (40.03 vs 40.50) and GLM (40.45) (p=0.886 / 0.597, MDE 3.76–3.81 chrF). It must be stated that "no detected difference" is not "equivalence"; at this sample size, differences below 3.8 points cannot be detected.
+- **Numerical comparison with published results**: on ZhuangBench, Table 1 of the original paper reports maxima of 16.4 BLEU / 45.1 chrF for Qwen-72B-chat + DiPMT++ (Chinese→Zhuang) and 31.9 BLEU / 29.1 chrF for GPT-4 + DiPMT++ (Zhuang→Chinese); this work scores 32.20 and 47.06 on the full 200 items, and **28.95 and 46.06** under the stricter **164-item** protocol. To our knowledge (ACL Anthology + arXiv cs.CL, as of 2026-10), no other public work reports absolute scores on this benchmark. Comparison boundaries are given in 4.6.3.
+- **Extent of human involvement**: the full pipeline comprises **213 scripts (~27,900 lines; counting rule in Appendix B)** (excluding snapshot backups and plotting scripts), of which 39 root-directory scripts call LLM APIs directly. Human involvement totals **14 interventions** (corpus source selection; human QC discovering severe paragraph-level mismatches and triggering a full realignment; correction of test-set leakage; data-block deletions; model selection; etc.), of which 2 corrected blind spots of the AI pipeline; the complete list, with the nature of each item, is given in 3.2. **Not one of them is item-level human annotation.**
 
-This pipeline also left behind **7 failed experiments** (self-generated back-translation, monolingual continued pre-training, lexical injection, retrieval augmentation and reranking, antonym substitution, mechanical paragraph pairing, and training-format drift), each with recomputable numbers and an identified root cause. In the field of low-resource languages, **records of failure are scarcer than records of success**, and we treat them as an output of equal importance.
+The chain also left behind **7 failed experiments** (self-produced back-translation, continued monolingual pretraining, vocabulary injection, retrieval augmentation and reranking, antonym substitution, mechanical paragraph pairing, training-format drift), each with reproducible numbers and located root causes. In the field of low-resource languages, **failure records are scarcer than successes**; we treat them as an equally important output.
 
 ---
 
 ## 1.3 Main contributions
 
-**C1 | A complete automated data-engineering instance for a language that is an "Invisible Giant".**
-For an extremely low-resource language with no native-speaker annotation team, no off-the-shelf NLP toolchain, and no strong teacher model, we built 149,224 training instances from multi-source public corpora (4,455 articles / 2,502万字 / 25.02 million characters), with the entire pipeline reproducible (205 scripts / 26,945 lines). This is a long-horizon instance of "agentic data engineering" (arXiv:2605.30407)—a paradigm formalised in 2026—on **a real language, real dirty data, and a public external benchmark**.
+**C1 | A complete instance of human-guided agentic data engineering for an "invisible giant" language.**
+On an extremely low-resource language with no large-scale annotation workforce, no off-the-shelf NLP toolchain, and no strong teacher model, we built 149,224 training items from public web text (4,455 documents / 25.02 million characters), reproducible end to end (213 scripts (~27,900 lines; counting rule in Appendix B)). This is a long-cycle instance of the paradigm of "agentic data engineering" (arXiv:2605.30407, formalized in 2026) on **a real language, with noisy real-world text, against a public external benchmark**; unlike existing instances, this work also reports a complete inventory of the human–AI division of labor (14 human interventions, §3.2). Its core asset is not compute but linguistic knowledge: a bidirectional dictionary and Zhuang orthography/script-structure knowledge are engineered into pipeline criteria (dictionary → dictionary data and constrained translation; orthography → language-identification criteria), each with a reproducible script.
 
-> **Caveat**: As of 2026-10, our search (ACL Anthology + arXiv cs.CL) found no comparable instance at this scale; however, we searched only English-language literature and major conferences, so similar work in other language communities cannot be excluded. Claims of the "first" kind should be re-verified by search before the final version.
+> **Qualification**: to our knowledge (ACL Anthology + arXiv cs.CL, as of 2026-10), no comparable instance of this scale exists; however, we searched only English-language literature and major venues, and cannot rule out similar work in other language communities. Any "first"-type wording must be re-confirmed by a fresh search before the final version.
 
-**C2 | The "judgement-only, non-generative" principle and its verifiable consequences.**
-**100%** of the answers in the core translation data come from human public text (human-written answers account for **79.3%**, 118,342/149,224); the models only make judgements and produce no translations. The consequence is testable: if the training targets were model-generated, a 9B student could not surpass the teacher on an external benchmark; yet this work exceeds DeepSeek by 24.22 chrF on Chinese→Zhuang. **This turns "data provenance" from a slogan into a claim that numbers can refute.**
+**C2 | The principle of separating judgment from generation, and its testable consequence.**
+Training targets in the core construction tasks are 100% human text; across the full pool, model-free samples account for **79.3%** (118,342/149,224), human answers for **89.7%** (133,783/149,224), and model-generated answers for **10.3%** (15,441/149,224). In the core Chinese→Zhuang construction tasks the model only judges and never produces translations. Across the full pool, however, 10.3% of supplementary translation targets are model-generated, so this paper claims only that the core capability direction does not rely on model-generated answers—not that the whole pool is model-free. The 9B student exceeds DeepSeek’s plain prompt by 24.22 chrF (sentence-level mean; corpus-level 24.51) on Chinese→Zhuang; this is correlational evidence and cannot establish the provenance of the targets, since the distillation-share ablation was not run. (Honest qualification: the controlled ablation of the distillation share, 0% vs 20.7% of files—of which model-generated answers are 10.3%—has **not** been run; see §5.5.4; this contribution is claimed as "principle + qualitative consequence", without quantifying its independent share.) In a controlled prompt-side probe, injecting 112 syntax rules raised DeepSeek's Chinese→Zhuang chrF by +4.97 (sentence-level +4.32, 95% CI [+1.71, +6.99]), whereas the fine-tuned v10 collapsed into repetition—in this prompt format, linguistic knowledge injected on the data side left no further gain from prompt-side injection after fine-tuning (a single-model observation, not a general conclusion).
 
-**C3 | A reusable evaluation methodology and a complete list of failures.**
-We report three of the six pitfalls in evaluation and give corrections: deleting whitespace during normalisation distorts BLEU; the decontamination criterion is changed from one-sided to two-sided (36 → 65 hits, and 164 → 135 items in the sensitivity check); and **whether the main table uses sentence-level or corpus-level chrF can flip the sign of the difference** (same comparison: sentence-level mean +0.19, corpus-level −0.47). We also release 7 failed experiments with identified root causes. Such "negative results plus methodological correction" are rare in the literature, yet they are worth more to successors than yet another positive result.
+**C3 | Re-examining the judgment that "training-free approaches approach fine-tuning of small models".**
+The original ZhuangBench paper, fine-tuning Llama-2-7B (6.5 BLEU on Chinese→Zhuang), concluded that "training-free methods approach or even exceed small-model fine-tuning". Under this work's data scale (149,224 items) and 9B base, QLoRA fine-tuning reaches 28.95 BLEU on Chinese→Zhuang, **1.77×** the original paper's best training-free result (Qwen-72B-chat + DiPMT++, 16.4 BLEU; 164 items here vs 200 items in the original paper—not the same denominator). Qualification: the two sides differ in data scale, base model, and training budget, so this is a "comparison of attainable scores of two routes on the same benchmark", not "a comparison of methods under equal conditions" (boundaries in 4.6.3). An earlier prototype (2024–2025, Qwen2.5-7B + QLoRA) reached 6.73 BLEU / 38.15 chrF on the same benchmark: it entered the training-free range but did not exceed its best BLEU.
 
-> **Caveat (C3 addendum)**: Among the three pitfalls reported here, "one-sided vs. two-sided decontamination criteria" and "sentence-level vs. corpus-level chrF" are **newly identified and directly reusable** methodological problems; "whitespace deletion during normalisation" is a new instance of a known problem. Readers citing this work should distinguish them accordingly.
+**C4 | Data efficiency and measurement boundaries in extremely low-resource translation (empirical).**
+The clean rerun shows that single-run training continues to benefit from 5K to 70K items. At 70K, Chinese→Zhuang reaches **34.72 BLEU / 62.76 chrF**, significantly above v10 (corpus chrF difference +2.59, 95% CI [+0.58, +4.80], p=0.011); Zhuang→Chinese reaches 45.90 / 39.67 and shows no detected difference from v10 (p=0.766). 70K is the best tested point in this grid, not an upper bound; 20K→70K still gains +7.57 chrF, so it cannot be called sufficient or saturated; 100K/140K were not tested. The invalidation of the earlier "20K saturation / threefold recipe advantage / single-arm ≤4.5" claim also shows that thinking output, truncation, and adapter-loading failures can reverse a conclusion, so auditable evaluation belongs to the data-engineering paradigm itself.
 
-**C4 | Computational observations about the Zhuang language itself (observational contribution, see §5.7)**
-On real corpus data we record three phenomena that have rarely been quantified but bear directly on cross-lingual processing: ① **polysemy of proper names**—the form `Vugungh` refers to 4 different entities across 7 corpus articles (the Wukong spacecraft / Wu Gong / Yu Gong / Sun Wukong), because wu-kong / wu-gong / yu-gong converge on the same written form in Zhuang orthography; ② **inconsistent word segmentation and concatenation**—the same proper name is sometimes written `Vugungh` and sometimes merged into `Vugunghyawjraen`, so literal matching fails; ③ **typological contrast**—noun phrases are head-initial with postnominal modifiers, the reverse of Chinese; classifiers are obligatory; and Chinese loanwords fall into an old and a new stratum (old loans are fully Zhuangised, new loans retain Chinese phonology). These three observations offer a **possible mechanistic explanation** for why "dictionary lookup plus word-by-word substitution yields limited gains in Zhuang"—the three-arm experiment in Chapter 4 provides indirect support: terminology injection made both v6 and DeepSeek worse (−1.80 / −1.10), indicating that the bottleneck is not lexical. But this is only indirect evidence, and the three linguistic phenomena themselves have not been tested in dedicated experiments. It should be noted that the experiment tested "vocabulary injection is ineffective", **not** the three linguistic phenomena directly; their quantitative validation still requires dedicated experiments (see §5.7).
+**Observational output (not counted among the core claims; see §5.7).**
+We record three corpus observations: reproducible instances of the name `Vugungh`, inconsistent word-boundary joining, and typological contrasts in word order, classifiers, and loanword strata. The earlier claim that `Vugungh` denotes four distinct referents is not supported by the current corpus and has been removed.
 
----
+## 1.4 A transferable low-resource methodology
 
-## 1.4 Significance
+The value of this work is not confined to the single matter of Chinese–Zhuang translation. What it offers is a **methodological template**: linguistic knowledge as the core asset, human decisions as the architecture, and LLM agents as auxiliary executors, doing data engineering for low-resource languages. Its spillover operates on four levels.
 
-The value of this work is not confined to Zhuang–Chinese translation. It has spillover effects at four levels.
+### 1.4.1 For linguistics: from "studying a language" to "building infrastructure for it"
 
-### 1.4.1 For linguistics: from "studying language" to "building infrastructure for a language"
+Traditional linguistic research produces descriptions (grammars, dictionaries, corpora) that serve people. This paper demonstrates the feasibility of another path: **converting linguistic research into executable decision rules, letting machines take over data curation, and thereby liberating linguists from "line-by-line proofreading".**
 
-Traditional linguistic research produces descriptions (grammars, dictionaries, corpora), and those descriptions serve humans. This work presents a feasibility case for another path: **turning linguistic research into executable decision rules so that machines take over data curation, and thereby freeing linguists from instance-by-instance proofreading.**
+Concretely, this paper engineers two kinds of linguistic knowledge into pipeline components: **first, lexicographic resources**—the bidirectional Zhuang–Chinese dictionary entries (23,968 / 52,383), which are both the entire source of the dictionary training data and the match library for reference words injected into constrained-translation prompts (scripts `_build_dict_data.py` and `_build_constraint_translation.py`, pure code, reproducible); **second, scriptological knowledge**—the orthography of standard Zhuang and the structural difference between Zhuang and Chinese scripts, implemented as a structural criterion for language identification (line-level language composition; ablation evidence in §3.3.2). Two further linguistic assets are stated with their boundaries: the **292 annotated grammar rules** (126 from teaching materials + 166 from published papers) are open-sourced with the repository but **did not participate in this stage's data construction**; their only experimental use was a grammar-arm experiment of the reranker, which yielded a negative result (see the negative-results list in Chapter 4); the **official terminology (2,655 entries)** likewise yielded a negative result in the vocabulary-injection experiment (both this model and the comparator degraded after injection).
 
-Concretely, the linguistic knowledge used here includes: the orthography and word-segmentation conventions of the new Zhuang script (Zhuang teaching material from public text); the bidirectional entries of Zhuang–Chinese dictionaries (23,968 / 52,383 entries); official terminology from government announcements (2,655 terms); and 292 annotated grammar rules (126 from teaching slides + 166 from published papers). These are "dead" linguistic descriptions; this work turns them into "live" pipeline components—language-identification criteria, alignment signals, and terminology constraints.
+This idea is homologous to—but follows the opposite path from—a new 2026 direction. HYGRAM (Christian, Findings of ACL 2026) uses typological priors + Bayesian inference + LLMs to generate **grammar-teaching materials**, serving classroom instruction for endangered languages; a Field Matters 2026 work uses "neural sequence labeling + LLM post-correction" to automatically generate **interlinear glossing**, serving language-documentation fieldwork. **The shared bottleneck of both is "not enough people"**—materials must be written by teachers, annotations made by linguists. The evidence this paper provides is that, on *judgment*-type tasks (this is Zhuang, this is Chinese, these two correspond, this one has an error), LLMs can replace human judgment, and the **scale can reach 4,455 documents / 25.02 million characters at a data-construction API cost of about ¥300**.
 
-This line of thinking shares its origin with a new 2026 direction but takes the opposite path. HYGRAM (Christian, 2026) in Findings of ACL 2026 uses typological priors, Bayesian inference, and LLM generation to produce **grammar teaching materials**, serving classroom instruction in endangered languages; the Field Matters 2026 work uses "neural sequence labelling + LLM post-correction" to generate **interlinear glossing** automatically, serving language-documentation fieldwork. **The shared bottleneck of both works is "not enough people"**—textbooks must be compiled by teachers, and glosses must be produced by linguists. The evidence this work provides is that for "judgement"-type tasks (this is Zhuang, this is Chinese, these two paragraphs correspond, this item is erroneous), LLMs can replace human judgement, and **the scale can reach 4,455 articles / 2,502万字 / 25.02 million characters at a cost of only a few US dollars**.
+For endangered and minority languages, this conclusion has direct operational meaning: **a community without linguists may still independently build usable language technology.**
 
-For endangered and minority languages, this conclusion has direct operational implications: **a community without linguists may still be able to build usable language technology on its own.**
+### 1.4.2 For data engineering: the judgment layer can be automated, the decision layer cannot
 
-### 1.4.2 For data engineering: showing that "the hardest step to automate" can indeed be automated
+In 2026, agentic data engineering has been formalized (arXiv:2605.30407 defines it as a closed loop in which LLM agents autonomously curate training data, specialized to a fixed student model; the teacher model is likewise fixed). But existing instances all live in controlled environments—tasks built for the occasion, deterministic evaluators, clean inputs.
 
-In 2026, agentic data engineering has been formalised (arXiv:2605.30407 defines it as a closed loop: an LLM agent autonomously curates training data to specialise a fixed student model; the teacher model is also fixed). But the existing instances all sit in controlled environments—purpose-built tasks, fixed evaluators, clean inputs.
+What this paper offers is a real-world instance, and the **least friendly kind**: the data sources are real web documents containing typos, footnotes, serial splits, and bilingual interleaving; the task definition is vague (what counts as "mutual translation"); the evaluator is an external benchmark that cannot be edited by us.
 
-What this work offers is a real-world instance, and of **the least friendly kind**: the data sources are real-world web text containing typos, footnotes, instalments split across documents, and mixed bilingual layouts; the task is vaguely defined (what counts as "being translations of each other"); and the evaluator is an external benchmark that cannot be modified.
+Under such conditions the pipeline still ran through—**and it did so not by being "fully automatic" but along a clean boundary: the judgment layer (what class does this belong to) can be automated and verified against independent criteria, whereas all 14 items of the decision layer (what to train, when to overturn and rebuild after a blind spot was found) were made by humans, and 2 of them were precisely cases where humans saw problems the AI pipeline could not see (items 2 and 8 of the §3.2 inventory).** This supplies sharpened empirical data for the judgment that "data engineering must keep humans in the loop": what needs humans is not every link, but decisions and blind-spot identification. This distinction is expanded in the discussion chapter (5.1).
 
-Under such conditions the pipeline still ran through. **This constitutes an empirical counterexample to the judgement that "data engineering must have a human in the loop"**—note, an *empirical counterexample*, not a *refutation*. What we automated is the judgement layer (what category this passage belongs to), not the decision layer (what to train on, and why to organise the data this way). Humans remain the architects; AI is the skilled worker. This distinction is developed in the discussion chapter (5.1).
+### 1.4.3 For agent applications: a reusable "judge, don't generate" pattern
 
-### 1.4.3 For agent applications: a reusable "judge, do not generate" pattern
+The dominant form of current agent applications is "generation"—writing code, copy, reports. The shared risk of these applications is that **model errors enter the final product directly and are hard to trace**.
 
-The dominant form of agent applications today is "generation"—writing code, copy, and reports. The shared risk of such applications is that **model errors enter the final artefact directly and are hard to trace.**
+The "judge, don't generate" pattern of this paper offers another possibility: place the agent in the position of a **classifier / verifier / matcher**, whose output is structured, programmatically checkable labels ("the role of this segment is z", "these two are pair no. 3", "this item fails QC, the reason is omission"), rather than free text. Doing so has three benefits:
 
-The "judgement-only, non-generative" pattern here offers an alternative: place the agent in the role of **classifier / verifier / matcher**, emitting structured labels that a program can check ("the role of this paragraph is z", "these two paragraphs are pair 3", "this item fails quality control, the reason being an omission") rather than free text. This has three benefits:
+1. **Cost is lower by about two orders of magnitude.** Output tokens drop from "a whole translation" to "a label"; measured output volume drops by ~100×.
+2. **Errors are locatable.** A wrong label can be checked by writing a program (e.g., "a Zhuang passage classified as Chinese" is directly detectable by CJK ratio); a wrong generation can only be found by human reading.
+3. **It cannot pollute downstream stages.** Because it is judgment rather than generation, judgment results never enter training targets in invisible ways.
 
-1. **Roughly two orders of magnitude cheaper.** Output tokens drop from "a full translation" to "a single label"; the measured output volume falls by about 100×.
-2. **Errors are locatable.** A wrong label can be checked programmatically (for example, "a Zhuang paragraph labelled Chinese" can be caught directly by its CJK ratio); a wrong generation can only be caught by a human reader.
-3. **No downstream contamination.** Because the output is a judgement rather than a generation, judgements do not enter training targets in an "invisible" way.
+This pattern is not limited to language data—it applies to any scenario requiring large-scale human classification/pairing/QC, e.g., triage in medical-imaging annotation, clause alignment in legal documents, page stitching in classical-text digitization.
 
-This pattern is not limited to language data—it applies to any setting that requires large amounts of human classification, pairing, or quality control, such as triage in medical image annotation, clause alignment in legal documents, and page reassembly in the collation of historical texts.
+### 1.4.4 For society: a replicable sample of digital language equity
 
-### 1.4.4 For society: a replicable example of digital language equity
+The coverage gap of language AI is not a technical inevitability but a consequence of data distribution. Multiple 2026 works have already characterized the matter as "epistemic injustice" and "structural inequality" (Khanna et al., 2025; KIEP, 2026). But after the characterization, what is missing is a **deployable solution**—especially for language communities without funding or annotation teams.
 
-The coverage gap in language AI is not a technical necessity but a consequence of data distribution. Several 2026 works have characterised this as "epistemic injustice" and "structural inequality" (Khanna et al., 2025; KIEP, 2026). But characterisation has been followed by a shortage of **actionable solutions**—especially for language communities that have neither funding nor annotation teams.
+The solution this paper offers is characterized by **low cost and low barriers**: no GPU cluster is required (the final model is 9B + QLoRA, runnable on a single 24G card); the judgment layer of data construction requires no item-level native-speaker annotation (assessment of model translation quality still requires native speakers, in progress under the Ref-Anchor-MQM protocol, see §5.5.6); no corpora need to be purchased (public web text is used); total cost is about ¥800 (roughly ¥300 of API calls for data construction plus ¥500 of rented GPU time). **This means it is affordable for resource-constrained communities**, rather than yet another result only large labs can reproduce.
 
-The key features of the approach offered here are **low cost and low barriers to entry**: no GPU cluster is required (the final model is 9B + QLoRA, runnable on a single 24 GB card), no native-speaker team is required (the judgements are made by AI), no corpus purchase is required (publicly accessible text is used), and the total API cost is on the order of a few tens of RMB. **This means it is affordable for resource-constrained communities**, rather than yet another result that only large companies can reproduce.
-
-At the same time, the ethical boundaries must be stated explicitly: the data here come from publicly accessible text and project-constructed corpora, and no community consent was solicited (see 2.4.2). The "data sovereignty" position advanced by MTOB (Tanzer et al., ICLR 2024)—that communities should retain control over data in their own language—is one criterion this work does not yet meet ethically. We present it as a limitation rather than a virtue.
-
----
-
-## 1.4.5 Data and material availability
-
-The data used here consist of two parts:
-
-- **Project-constructed corpora**: structured data (aligned sentence pairs, constrained-translation instances, writing/continuation samples, augmented items) generated by the automated pipeline over public text. This part is our own and is released with the paper.
-- **Public text materials**: taken from publicly accessible web text, public government documents, and publicly published dictionaries; copyright remains with the original rights holders. This work does **not** redistribute the source text or any reducible excerpt of it, and reports only scale and statistics.
-
-This work and the accompanying open-source package provide:
-
-- **statistics and distributions** after cleaning and construction (number of articles, character counts, category composition, contamination detection counts)
-- the pipeline **code** and **configuration** (excluding the corpus itself)
-- the public benchmark used for evaluation (ZhuangBench, released publicly by a third party)
-- model adapter weights and inference scripts
-
-It should also be stated explicitly that this work has collected no non-public personal or community data; all materials are either publicly accessible text or constructed over it by this project's automated pipeline. This is the other side of the ethical boundary described in 1.4.4 and an explicit limitation of this work.
-
-## 1.5 Organisation of the thesis
-
-- **Chapter 2** reviews four lines of related work—machine translation for extremely low-resource languages, data engineering for low-resource languages, evaluation methods and pitfalls, and data sovereignty and community participation—and states where this work sits on each line.
-- **Chapter 3** details the data engineering: the full pipeline from 11 years of raw corpus to 149,224 training instances, explaining step by step "which judgements AI makes and which it does not".
-- **Chapter 4** reports training and experiments: the configuration and results of 11 incremental continued-training rounds, the ZhuangBench main table, statistical tests, and the 7 failed experiments.
-- **Chapter 5** discusses why "judgement-only, non-generative" preserves data provenance, why aggregate metrics mask failures in key categories, where this work sits in the RSI discussion, and ten limitations (of which the two most in need of remediation are a **controlled comparison on the same base model** and an **ongoing human evaluation by native speakers**).
+At the same time the ethical boundary must be written clearly: this paper's data comes from public web text, and community consent was not sought (see 2.4.2). The "data sovereignty" position advanced by MTOB (Tanzer et al., ICLR 2024)—communities should retain control over their own language data—is a criterion this paper does not yet satisfy. We present it as a limitation, not a virtue.
 
 ---
 
-## References cited in this chapter
+## 1.4.5 Data and materials availability
 
-> Full bibliography in `论文_参考文献.md` (unified table for the whole book).
+The data of this paper consists of two parts:
+
+- **Project-built corpora**: structured data (aligned pairs, constrained translation, writing/continuation, augmented samples) constructed by the automated pipeline on public text; these are the property of this work and can be released with the paper
+- **Public text material**: publicly accessible web text; copyright belongs to the original rightsholders, and this paper **does not redistribute the originals or reconstructible fragments**, reporting only scale and statistics
+
+The paper and the open-source package provide:
+
+- **Statistics and distributions** of the cleaned and constructed data (document counts, character counts, class composition, contamination hits)
+- Pipeline **code** and **configuration** (without the corpora themselves)
+- The public evaluation benchmark used (ZhuangBench, released by a third party)
+- Model adapter weights and inference scripts
+
+It is also stated explicitly: this paper collected no non-public data of any individual or community; all materials used are publicly accessible text, or were constructed thereon by this project's automated pipeline. This is the other side of the ethical boundary described in 1.4.4, and is also an explicit limitation of this paper.
+
+## 1.5 Organization
+
+- **Chapter 2** surveys four lines of related work: machine translation for extremely low-resource languages, data engineering for low-resource languages, evaluation methods and traps, and data sovereignty and community participation, and states this work's position on each line.
+- **Chapter 3** details the data engineering: the complete human-guided, judgment-layer-automated chain from 11 years of raw corpora to 149,224 training items, reporting all 14 human interventions truthfully item by item.
+- **Chapter 4** reports training and experiments: configuration and results of the 11 incremental rounds, the ZhuangBench main table, statistical tests, and the 7 failed experiments.
+- **Chapter 5** discusses: why separating judgment from generation preserves data lineage, why aggregate metrics mask category-level failures, this work's place in the RSI debate, and ten limitations (the two most in need of follow-up being a **same-budget controlled comparison** and the **ongoing native-speaker human evaluation**).
+
+---
+
+## References of this chapter
+
+> The full bibliography is in `论文_References_EN.md` (a unified table for the whole paper).
 
 1. Zhang, C., Liu, X., Lin, J., & Feng, Y. (2024). *Teaching Large Language Models an Unseen Language on the Fly*. Findings of ACL 2024, 8783–8800. DOI: 10.18653/v1/2024.findings-acl.519
-2. Khanna, S., et al. (2025). *Invisible Languages of the LLM Universe*. arXiv:2510.11557. (Four-way classification: Strongholds 33% / Digital Echoes 6% / Fading Voices 36% / Invisible Giants 27%)
-3. Korea Institute for International Economic Policy (KIEP) (2026-07). *Trends and Implications of the AI Divide Arising from Language Data Imbalance* [언어 데이터 불균형에 따른 AI 디바이드 동향과 시사점]. (Of 7,000+ languages, about 400 have usable digital data.)
-4. Microsoft (2026-04). *Urges AI language inclusion as English-heavy systems drive uneven global adoption*. (Fewer than 100 languages have enough digital presence to influence AI.)
-5. *Is Recursive Self-Improvement Really Here?* Communications of the ACM, 2026-07. https://cacm.acm.org/news/is-recursive-self-improvement-really-here/
+2. Khanna, S., et al. (2025). *Invisible Languages of the LLM Universe*. arXiv:2510.11557. (Four categories: Strongholds 33% / Digital Echoes 6% / Fading Voices 36% / Invisible Giants 27%)
+3. Korea Institute for International Economic Policy (KIEP) (2026-07). *AI divide trends and implications arising from imbalance in language data*. (About 400 of the world's 7,000+ languages have usable digital data)
+4. Microsoft (2026-04). *Urges AI language inclusion as English-heavy systems drive uneven global adoption*. (Fewer than 100 languages have enough digital presence to influence AI)
+5. *Is Recursive Self-Improvement Really Here?* Communications of the ACM, 2026-11 (online 2026-10-15). https://cacm.acm.org/news/is-recursive-self-improvement-really-here/
 6. *Exploring Autonomous Agentic Data Engineering for Model Specialization*. arXiv:2605.30407 (2026-05).
 7. Tanzer, G., et al. (2024). *A Benchmark for Learning to Translate a New Language from One Grammar Book* (MTOB). ICLR 2024.
 8. Christian, S. (2026). *Creating Grammar Teaching Material for Endangered Languages with Hybrid Grammar Induction* (HYGRAM). Findings of ACL 2026, 26628–26643. DOI: 10.18653/v1/2026.findings-acl.1327
 9. *Hybrid Neural-LLM Pipeline for Morphological Glossing in Endangered Language Documentation: A Case Study of Jungar Tuvan*. Field Matters 2026. https://aclanthology.org/2026.fieldmatters-1.3/
 10. *Indigenous Writing Systems Matter: Rethinking NLP beyond Alphabetic Bias through Script-Aware Modeling*. ComputEL-9, 2026. https://aclanthology.org/2026.computel-1.13/
 11. Vamvas, J., et al. (2026). *Translation Asymmetry in LLMs as a Data Augmentation Factor: A Case Study for 6 Romansh Language Varieties*. Findings of EMNLP 2026, 4837–4861.
-12. State Council, *Zhuang Orthography Scheme* (adopted at the 63rd meeting of the State Council, 1957-11-29). Written Zhuang is one of the four minority scripts printed on Renminbi banknotes.
-13. Chinese Information Processing Society of China (CIPS), survey on Zhuang information processing (paraphrased; specific institutions not named): between 2017 and 2018, industry and sectoral institutions successively launched Chinese–Zhuang machine translation and speech translation systems; the corpora derive mainly from translations of official documents and are small and sparse; Zhuang comprises 13 dialect areas, with the standard pronunciation based on the Wuming variety.
+12. State Council of the People's Republic of China. *Zhuang Orthography Scheme* (adopted at the 63rd executive meeting, 1957-11-29). Written Zhuang is one of the four minority scripts printed on Renminbi banknotes.
+13. Survey work on Zhuang language information processing (Chinese Information Processing Society of China; paraphrased without naming specific institutions): Chinese–Zhuang neural machine translation and speech translation systems were launched by industry and sectoral institutions in 2017–2018; corpora come mainly from official document translations, small and sparse; Zhuang has 13 dialect areas with Wuming as the standard pronunciation.
+14. Cheng, S., et al. (2025). *Seed-X: Building Strong Multilingual Translation LLM with 7B Parameters*. arXiv:2507.13618. (7B, 28 languages, CoT instruction tuning + RL; cited in §1.2 as the contrast case of the "high-quality data + small parameters" line.)

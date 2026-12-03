@@ -1,0 +1,57 @@
+{
+  "zh2za": {
+    "n": 164,
+    "bleu": 10.02,
+    "chrf": 40.8,
+    "wrong_language": 6
+  },
+  "za2zh": {
+    "n": 164,
+    "bleu": 41.66,
+    "chrf": 37.96,
+    "wrong_language": 0
+  },
+  "by_difficulty": {
+    "zh2za": {
+      "easy": {
+        "n": 39,
+        "bleu": 13.84,
+        "chrf": 42.67
+      },
+      "medium": {
+        "n": 60,
+        "bleu": 12.71,
+        "chrf": 42.28
+      },
+      "hard": {
+        "n": 65,
+        "bleu": 7.17,
+        "chrf": 39.37
+      }
+    },
+    "za2zh": {
+      "easy": {
+        "n": 39,
+        "bleu": 44.82,
+        "chrf": 41.39
+      },
+      "medium": {
+        "n": 60,
+        "bleu": 48.1,
+        "chrf": 42.93
+      },
+      "hard": {
+        "n": 65,
+        "bleu": 36.55,
+        "chrf": 33.78
+      }
+    }
+  },
+  "_meta": {
+    "model": "gpt-6.2-sol",
+    "temperature": 0,
+    "n_clean": 164,
+    "postprocess": "strip markdown bold/heading labels and translator notes; keep first body block",
+    "endpoint": "OpenAI-compatible endpoint"
+  }
+}

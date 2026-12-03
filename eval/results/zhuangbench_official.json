@@ -25,6 +25,42 @@
     "za2zh": {
       "clean": [
         {
+          "model": "70k-single (ours, 9B)",
+          "condition": "plain",
+          "n": 164,
+          "bleu": 45.9,
+          "chrf": 39.67,
+          "n_full": 200,
+          "note": "single-pass training on 70K items"
+        },
+        {
+          "model": "v10 (ours, 9B)",
+          "condition": "plain",
+          "n": 164,
+          "bleu": 46.06,
+          "chrf": 40.03,
+          "bleu_full": 47.06,
+          "chrf_full": 40.85,
+          "n_full": 200,
+          "by_difficulty": {
+            "medium": {
+              "n": 60,
+              "bleu": 49.23,
+              "chrf": 42.67
+            },
+            "hard": {
+              "n": 65,
+              "bleu": 40.1,
+              "chrf": 34.88
+            },
+            "easy": {
+              "n": 39,
+              "bleu": 60.62,
+              "chrf": 54.04
+            }
+          }
+        },
+        {
           "model": "DeepSeek-v4-flash",
           "condition": "strict",
           "n": 164,
@@ -102,33 +138,6 @@
               "n": 39,
               "bleu": 43.88,
               "chrf": 45.46
-            }
-          }
-        },
-        {
-          "model": "v10 (ours, 9B)",
-          "condition": "plain",
-          "n": 164,
-          "bleu": 46.06,
-          "chrf": 40.03,
-          "bleu_full": 47.06,
-          "chrf_full": 40.85,
-          "n_full": 200,
-          "by_difficulty": {
-            "medium": {
-              "n": 60,
-              "bleu": 49.23,
-              "chrf": 42.67
-            },
-            "hard": {
-              "n": 65,
-              "bleu": 40.1,
-              "chrf": 34.88
-            },
-            "easy": {
-              "n": 39,
-              "bleu": 60.62,
-              "chrf": 54.04
             }
           }
         },
@@ -239,6 +248,32 @@
               "chrf": 6.58
             }
           }
+        },
+        {
+          "model": "GPT-6.2-sol",
+          "condition": "plain",
+          "n": 164,
+          "bleu": 41.66,
+          "chrf": 37.96,
+          "by_difficulty": {
+            "easy": {
+              "n": 39,
+              "bleu": 44.82,
+              "chrf": 41.39
+            },
+            "medium": {
+              "n": 60,
+              "bleu": 48.1,
+              "chrf": 42.93
+            },
+            "hard": {
+              "n": 65,
+              "bleu": 36.55,
+              "chrf": 33.78
+            }
+          },
+          "wrong_language": 0,
+          "note": "post-processed: strip markdown labels and translator notes"
         }
       ],
       "full": [],
@@ -246,6 +281,15 @@
     },
     "zh2za": {
       "clean": [
+        {
+          "model": "70k-single (ours, 9B)",
+          "condition": "plain",
+          "n": 164,
+          "bleu": 34.72,
+          "chrf": 62.76,
+          "n_full": 200,
+          "note": "single-pass training on 70K items"
+        },
         {
           "model": "v10 (ours, 9B)",
           "condition": "plain",
@@ -434,6 +478,32 @@
               "chrf": 8.87
             }
           }
+        },
+        {
+          "model": "GPT-6.2-sol",
+          "condition": "plain",
+          "n": 164,
+          "bleu": 10.02,
+          "chrf": 40.8,
+          "by_difficulty": {
+            "easy": {
+              "n": 39,
+              "bleu": 13.84,
+              "chrf": 42.67
+            },
+            "medium": {
+              "n": 60,
+              "bleu": 12.71,
+              "chrf": 42.28
+            },
+            "hard": {
+              "n": 65,
+              "bleu": 7.17,
+              "chrf": 39.37
+            }
+          },
+          "wrong_language": 6,
+          "note": "post-processed: strip markdown labels and translator notes; 6/164 outputs were Chinese instead of Zhuang"
         }
       ],
       "full": [],

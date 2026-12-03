@@ -1,7 +1,5 @@
-# Chapter 3 Draft: Fully Automatic Data Engineering for Zhuang–Chinese Translation
+# Chapter 3 Human-Guided Agentic Data Engineering for Zhuang–Chinese Translation
 
-> Status: draft. Every number in this chapter can be reproduced with the recomputation commands in Appendix B.
-> Writing principle: each section first states "what was done", then gives "recomputable evidence", and finally states "boundaries".
 
 ---
 
@@ -11,17 +9,17 @@ Zhuang (Vahcuengh) is the language of the Zhuang people. Its speaker population 
 
 This constraint imposes two premises that differ from mainstream low-resource research:
 
-**First, no native-speaker annotation team is available.** Zhuang-language research has centred on linguistic description and lacks a history of large-scale collaborative annotation. Any scheme that relies on "recruiting native speakers to proofread item by item" is infeasible within the project cycle.
+**First, no large-scale annotation workforce is available.** Zhuang-language research has centred on linguistic description and lacks a history of large-scale collaborative annotation. Any scheme that relies on "recruiting native speakers to proofread item by item" is infeasible within the project cycle.
 
 **Second, the available teacher models are weak.** General-purpose large language models perform poorly in zero-shot Zhuang–Chinese translation—on ZhuangBench, GPT-4 under direct prompting attains a BLEU close to 0 [^1]. This means that the mainstream route of "using a strong model to synthesise high-quality translation data at scale" lacks a reliable starting point.
 
-This work is therefore positioned not as a new data-augmentation trick but as an answer to an engineering question: **can a usable translation model be built entirely by an automated pipeline for a language that has neither annotation manpower nor a strong teacher?**
+This work is therefore positioned not as a new data-augmentation trick but as an answer to a division-of-labor question: **for a language that has neither annotation manpower nor a strong teacher, how should humans and agents divide the work so that a usable translation model can be built at an affordable cost?**
 
 ### Relation to the Earlier Prototype Work
 
 The project has gone through two stages. The earlier prototype began in March 2023 and validated methodological feasibility on a public parallel corpus of roughly 2万 (20,000) sentences at the time, establishing the basic recipe of "punctuation-based sentence alignment — dictionary-constrained injection — monolingual synthesis — sequenced training". The current stage (2026) is an engineering rebuild that redoes the entire pipeline on multi-source public corpora.
 
-**The two stages are about three years apart, and the technical conditions have changed substantially**: the earlier stage used single-GPU LoRA on Qwen2.5-14B, whereas the current stage uses QLoRA on Qwen3.5-9B; the data scale and corpus sources of the earlier stage are not comparable to those of the current one. The earlier work can therefore serve only as **a source of methodological hypotheses**, and its numerical results should not be placed side by side with those of the current stage.
+**The two stages are about three years apart, and the technical conditions have changed substantially**: the final earlier prototype used Qwen2.5-7B-Instruct with 4-bit LoRA; an earlier 14B attempt has no script or checkpoint and is listed only as a non-reproducible historical item, whereas the current stage uses QLoRA on Qwen3.5-9B; the data scale and corpus sources of the earlier stage are not comparable to those of the current one. The earlier work can therefore serve only as **a source of methodological hypotheses**, and its numerical results should not be placed side by side with those of the current stage.
 
 **This chapter discusses only the current pipeline.** The engineering record of the earlier work is incomplete—some steps were carried out with small ad-hoc tools and manual operations, no reproducible data pipeline was formed, and the original intermediate artefacts were not archived. Every number that appears in this chapter comes from the current stage's artefacts and can be recomputed item by item.
 
@@ -29,31 +27,42 @@ The project has gone through two stages. The earlier prototype began in March 20
 
 ## 3.2 Overall Pipeline
 
-The pipeline consists of five stages, all executed by code and AI agents. Human involvement is limited to three decisions (source selection, spot-checking, and model-version selection).
+The pipeline consists of five stages, operating under a three-layer division of labor: the **judgment layer** (language identification, alignment, quality control) is executed automatically by AI agents, emitting only labels/indices/booleans and cross-checked against independent criteria—which are themselves the engineered forms of linguistic knowledge (orthography, structural language features, dictionaries); the **generation layer** anchors its training targets to human text (controlled-distillation share and sampling down-weighting in 3.5.4); the **decision layer** is performed entirely by humans—a total of **14** human interventions across the project, 2 of which corrected blind spots of the AI pipeline; details in the table below.
 
 ```
 Stage A  Corpus acquisition         multi-source public corpora → 4,455 Markdown files (2,502万字, 25.02 million characters, incl. whitespace)
 Stage B  Language identification    AI-agent classification → Zhuang-only 3,411 / Zhuang–Chinese bilingual 656 / Chinese-only 388
 Stage C  Alignment and QC          punctuation-based sentence splitting + semantic alignment + QC agent → parallel sentence pairs
-Stage D  Data construction          synonym substitution + seven construction scripts (written to disk as 4 task directories) → 149,224 items (+114 augmentation = 149,338)
+Stage D  Data construction          synonym substitution + five task classes entering final data (two scripts deleted; written to disk as 4 task directories) → 149,224 items (+114 augmentation = 149,338)
 Stage E  Training and evaluation    Qwen3.5-9B QLoRA (v1→v11) → ZhuangBench
 ```
 
-**Figure 1** gives an overview of the full chain. The colour coding in this figure is central to this chapter: **blue = written or decided by humans, orange = AI judgement (emitting only labels/indices/booleans), red = AI generation**. Red appears only in the controlled distillation supplement, which accounts for 20.7% of training targets (further down-weighted to 9.26% at sampling time).
+**Figure 1** gives an overview of the full chain. The colour coding in this figure is central to this chapter: **blue = written or decided by humans, orange = AI judgement (emitting only labels/indices/booleans), red = AI generation**. Red appears only in the model-generated half of the controlled distillation: 10.3% of full-pool targets and 9.26% of the base mix (v1) sample. The two distillation files together account for 20.7% at file level, but half of their answers are human Zhuang originals and must not be coloured as AI generation.
 
-![Figure 1 The full data-engineering chain](../../figs/fig1_pipeline.png)
+![Figure 1 The full data-engineering chain](figs/fig1_pipeline.png)
 
 *Figure 1: The full data-engineering chain. 4,455 raw documents (2,502万字 / 25.02 million characters) → 149,224 training items. Colour = data source: blue = human-written/decided, orange = AI judgement, red = AI generation (controlled distillation supplement only). Each of the three AI-judgement steps emits about 40 tokens per document; having the model "rewrite it once" instead would require about 4,000 tokens—**this is a difference not only in cost but above all in auditability: a judgement can be checked against an independent criterion, whereas a generation cannot.***
 
-**Breakdown of human intervention points** (this is the basis for the chapter's auditability):
+**Complete inventory of human intervention points** (this is the basis for the chapter's auditability; reported truthfully, without abridgement):
 
-| Intervention point | Content | Nature |
-|---|---|---|
-| ① Corpus source selection | Decide which corpus and which years to use | One-off decision |
-| ② Spot-checking alignment outputs | 69 pairs sampled from 23 non-risk articles; 9 mismatched articles removed | Sampling inspection, not item-by-item annotation |
-| ③ Model-version selection | v10 chosen among v1–v11 | Once per round |
+| # | Intervention point | Nature | Layer |
+|---|---|---|---|
+| 1 | Corpus source selection (choosing which corpus sets to include) | Decision | Decision layer |
+| 2 | **Human QC found severe paragraph-level Zhuang–Chinese mismatches → semantic alignment rebuilt from scratch (6 iterations)** | **Major decision: changed the pipeline design** | Decision layer |
+| 3 | Spot-checking alignment outputs: 69 pairs sampled from 23 non-risk articles; 9 mismatched articles removed | Sampling inspection | Judgment supervision |
+| 4 | 5 failed/oversized articles (about 1,224 pairs) deleted outright | Decision | Decision layer |
+| 5 | Deleted the Q&A-generation block (6,259 items) and the summarization block (3,409 items), judged to contaminate training | Decision | Decision layer |
+| 6 | The writing/continuation data had serious errors; rebuild decided | Decision | Decision layer |
+| 7 | Manual re-check of 20–25 sampled items per data block (5 blocks), plus 2 files per whole-document translation | Sampling inspection | Judgment supervision |
+| 8 | **Querying za→zh capability → discovered 2 long-document leaks in the test set → clean test set rebuilt** | **Major decision: changed the evaluation conclusions** | Decision layer |
+| 9 | Querying the distillation data → line-by-line audit of the three data components involving DeepSeek | Audit | Judgment supervision |
+| 10 | Decided not to run a GLM baseline; only the DeepSeek comparison is reported | Decision | Decision layer |
+| 11 | Judged Zhuang orthography non-standard; abandoned phonetic-rule-based automatic generation of proper names | Judgment | Decision layer |
+| 12 | The constrained-translation strategy was fixed into scripts only after manual testing confirmed its effectiveness | Verification | Judgment supervision |
+| 13 | v10 selected among v1–v11 | Decision | Decision layer |
+| 14 | Manual review of the lexical-substitution augmentation (the bottleneck is native-speaker judgment, not code) | Review | Judgment supervision |
 
-**At no point is there item-by-item human annotation.** This is both a constraint on the method and the proposition this chapter sets out to test.
+**At no point is there item-by-item human annotation.** This is both a constraint on the method and the proposition this chapter sets out to test: judgment steps that can be programmatically verified do not need humans, while decision steps involving trade-offs cannot do without them—items 2 and 8 are direct evidence of humans identifying the AI pipeline's blind spots.
 
 ---
 
@@ -110,27 +119,27 @@ This tool was originally preserved only as a compiled executable; we recovered i
 
 ### 3.4.2 Level 2: Paragraph-Level Semantic Alignment (Six Iterations)
 
-The original implementation split on `\n\n` and paired chunks mechanically by index, producing many mismatches on loosely parallel texts. There are three root causes: differing paragraph granularity (one paragraph against several), differing narrative order (Zhuang first / Chinese second), and content present on one side only (omissions, footnotes, bylines). Quantitatively: among 81 QC-checked articles, **58 had mismatched chunk counts**, and 92.7% of all paragraph data came from these risky articles.
+The original implementation split on `\n\n` and paired chunks mechanically by index, producing many mismatches on loosely parallel texts. There are three root causes: differing paragraph granularity (one paragraph against several), differing narrative order (Zhuang first / Chinese second), and content present on one side only (omissions, footnotes, bylines). Quantitatively: among 81 QC-checked articles, **58 had mismatched chunk counts**, and 82.8% of all paragraph data came from these risky articles.
 
-Iteration record of the six schemes (all preserved in code, including the failed ones):
+Iteration record of the six schemes (all preserved in code, including the failed ones). Title-anchor aggregation (`_process_title_group.py`) is a whole-document reconstruction step *before* these six rounds, not one of them:
 
-| # | Scheme | Result |
-|---|---|---|
-| 1 | Thinking off + JSON-mode chunk-level alignment | Failed: the model paired mechanically in index order |
-| 2 | Thinking on, semantic linking | Partially successful; empty responses on long documents |
-| 3 | Sentence-level alignment agent | Failed: sentence-level alignment unreliable |
-| 4 | Dictionary-driven sentence-level dynamic programming | Key pairs correct but global offset (punctuation glued during splitting) |
-| 5 | Length-based sharded alignment | Failed: splits fell at wrong positions; 196 Zhuang paragraphs missing (29%) |
-| 6 | **Title-anchor aggregation + whole-document semantic alignment** | **Successful: 53 of the 58 risky articles aligned, yielding 2,333 pairs** |
+| # | Scheme (file) | Procedure | Result |
+|---|---|---|---|
+| 1 | `_align_blocks.py` | Thinking off + JSON-mode chunk-level alignment | Failed: the model paired mechanically in index order |
+| 2 | `_align_blocks_v2.py` | Chunk summaries + conservative-exclusion prompt | Partially correct, unstable overall |
+| 3 | `_align_sentences_batch.py` | Sentence-level alignment agent | Failed: sentence-level alignment unreliable |
+| 4 | `_align_dict_sent.py` | Dictionary-driven sentence-level DP (1:1/2:1/1:2/skip) | Key pairs corrected, but global offset (punctuation glued during splitting) |
+| 5 | `_align_dict_block.py` | Dictionary-driven chunk-level DP | Key pairs corrected, but many skips and large content loss |
+| 6 | `_align_think.py` / `_align_think_batch.py` | **Thinking on + semantic linking + conservative exclusion** | **Successful: 53 of the 58 risky articles aligned, yielding 2,333 pairs** |
 
-**Quantitative results of the QC step** (the set of numbers most worth recording in this chapter):
+**QC and the final funnel (read by stage; do not splice different denominators into one funnel):**
 
-- Spot-checking 69 pairs from the 23 non-risk articles whose "chunk counts agreed" **found 20 erroneous pairs, an error rate of 29%**
-- This shows that **equal chunk counts do not imply correct pairing**
-- Accordingly, only the 14 articles whose samples were entirely correct (347 pairs) were kept, and 285 pairs were discarded deliberately
-- Full QC removed **1,199** erroneous pairs
+- **Initial mechanical chunking (abandoned)**: 656 articles produced **1,199** QC issues in total; this batch never entered the final training set. The 1,199 is *not* the stage before 2,680—that cache contains at most 1,245 candidate pairs.
+- **Semantic reconstruction**: 53 of the 58 risky articles aligned, yielding **2,333 pairs**; the other 5 (3 failures + 2 oversized, about 1,224 pairs) were deleted by user decision.
+- **Non-risk QC**: spot-checking 69 pairs from the 23 articles whose chunk counts agreed **found 20 erroneous pairs (29%)**; only the 14 articles with entirely correct samples were kept (**347 pairs**), and 9 articles (**285 pairs**) were discarded.
+- **Final usable data**: **2,333 + 347 = 2,680 pairs** (`train_data/03_整篇翻译/article_seg_ZW2ZY.jsonl`).
 
-The methodological significance of these numbers is that **an automated pipeline must build in quantitative QC; otherwise errors enter the training set silently**. Agreement between paragraph counts and chunk counts is an appealing but invalid proxy for quality.
+The methodological significance is twofold: **an automated pipeline must build in quantitative QC**, and **denominators from different stages must not be mixed**—splicing an abandoned stage’s removal count onto the final retained count creates a funnel that looks complete but never existed.
 
 ---
 
@@ -191,12 +200,12 @@ Following the natural order hypothesis from second-language acquisition, the tra
 |---|---:|---:|---|
 | Dictionary (bidirectional) | 76,351 | 51.1% | Human dictionary |
 | Constrained translation (human parallel) | 25,130 | 16.8% | Human parallel corpus |
-| Constrained translation (distillation supplement) | 30,882 | 20.7% | Strong-model output |
+| Constrained translation (distillation supplement) | 30,882 | 20.7% | Half model-generated Chinese, half human Zhuang originals |
 | Full-document/paragraph translation | 4,743 | 3.2% | Human parallel corpus |
 | Writing/continuation | 12,118 | 8.1% | Human original text |
 | Lexical-substitution augmentation | 114 | 0.1% | Synonym 111 + antonym 3; substitution on the Zhuang side, Chinese = human original |
 
-**Training-target text originating from human production totals 79.3%.** Distillation data is used only for supplementary translation of Zhuang-only monolingual text and accounts for 20.7%; it is further down-weighted to 9.26% at the training sampling stage. The two definitions must be reported separately and must not be conflated.
+**Report the definitions separately:** model-free samples are 79.3% (118,342/149,224); human answers across the full pool are 89.7% (133,783/149,224); model-generated answers are 10.3% (15,441/149,224). Distillation files account for 20.7% at file level; the model-generated half accounts for 9.26% of the base mix (v1) sample, while both distillation files together account for 18.5%. v9–v11 are continued-training rounds and their direct training set contains no distillation samples.
 
 ---
 
@@ -209,7 +218,7 @@ Evaluation uses two lines:
 **Main table (external benchmark)**: ZhuangBench's 200 items, reduced to **164 items** after substring-level decontamination on the Zhuang side.
 (A two-sided decontamination sensitivity analysis was also run: removing items that hit on the Chinese side as well leaves 135 items, with conclusions unchanged; see 3.6.1.)
 
-![Figure 2 Decontamination funnel](../../figs/fig2_decontamination.png)
+![Figure 2 Decontamination funnel](figs/fig2_decontamination.png)
 
 *Figure 2: ZhuangBench decontamination. The main table uses the Zhuang-side substring criterion (36 items removed → 164 items); requiring both the Zhuang and Chinese sides to be clean leaves 135 items, used only for sensitivity analysis. **Zhuang-side** contamination is confined entirely to the easy split (36/75 = 48%), with 0 in medium/hard; under **two-sided** counting, medium has 1 Chinese-reference leak (easy 64, medium 1). All results are therefore also broken down by difficulty.*
 
@@ -221,7 +230,7 @@ Evaluation uses two lines:
 | Qwen3.8-flash | 21.81 | 20.16 |
 | MiMo-v2.6-flash | — | 9.81 |
 
-In the Chinese→Zhuang direction v10 leads on all three difficulty splits (each against the strongest plain-prompt opponent in that split; paired bootstrap p<0.001 for all three): medium **+20.61**, hard **+19.81**, easy **+16.00**; BLEU 28.95 vs DeepSeek 10.82 (2.7×, tokenize=13a).
+In the Chinese→Zhuang direction v10 leads on all three difficulty splits (each against the best-scoring plain-prompt baseline in that split; paired bootstrap p<0.001 for all three): medium **+20.61**, hard **+19.81**, easy **+16.00**; BLEU 28.95 vs DeepSeek 10.82 (2.7×, tokenize=13a).
 
 | Zhuang→Chinese (chrF, 164 clean items) | Plain prompt | Strict prompt |
 |---|---:|---:|
@@ -233,7 +242,7 @@ In the Chinese→Zhuang direction v10 leads on all three difficulty splits (each
 
 In the Zhuang→Chinese direction, **no significant difference was detected** among v10, DeepSeek, and GLM (paired bootstrap with 10,000 resamples; all pairwise 95% confidence intervals cross 0; minimum detectable effect (MDE) approximately 3.76–3.79 chrF).
 
-**Broken down by difficulty the trends are opposed, but no split is significant** (paired sentence-level chrF bootstrap, 10,000 resamples): v10 leads by +6.16 on easy (95% CI [−1.54, +13.69], p=0.105), trails by −3.53 on medium ([−7.23, +0.23], p=0.069), and trails by −1.79 on hard ([−5.39, +1.68], p=0.314). All three confidence intervals cross 0; **these can serve only as point-estimate references, not as conclusions**.
+**Broken down by difficulty the trends are opposed: against plain opponents, v10 leads by +6.16 on easy (95% CI [−1.54, +13.69], p=0.105), trails by −3.53 on medium ([−7.23, +0.23], p=0.069), and trails by −1.79 on hard ([−5.39, +1.68], p=0.314); all three confidence intervals cross 0. Against the stronger DeepSeek strict condition, however, medium is −5.25 (95% CI [−8.86, −1.68], p=0.005), a significant deficit; easy is +6.54 (p=0.097) and hard −1.67 (p=0.365). The claim should therefore be 'no overall difference detected, but a significant medium-split deficit against strict', not 'no split is significant'.**
 
 > *Note (definition):* the differences above are differences in **mean sentence-level chrF**; the main table reports **corpus-level chrF**. The two can have opposite signs (corpus-level v10 40.03 < DS 40.50, while the sentence-level mean difference is +0.19); this is normal, and the definition must be stated when citing these figures. **A corpus-level paired bootstrap was also run (recomputing corpus chrF after each resample): v10 − DeepSeek = −0.47 [−2.81, +2.01], p=0.696, in one-to-one correspondence with the main-table readings, and likewise judged to show no significant difference.**
 
@@ -245,7 +254,9 @@ In the Zhuang→Chinese direction, **no significant difference was detected** am
 2. **No significant difference was detected for either metric in the Zhuang→Chinese direction**: BLEU 46.06 vs DeepSeek 45.89 (tokenize=zh), chrF 40.03 vs 40.50. Against the plain condition p=0.886; the additional comparison against the strict condition gives −1.07 (95% CI [−3.69, +1.62], p=0.42), likewise not significant. **This must not be written as an equivalence claim; the only permissible formulation is that no significant difference was detected.**
 3. **Prompt sensitivity**: MiMo differs by nearly 3× between the two prompt conditions in Zhuang→Chinese (9.48 vs 28.05), so both conditions must be reported; reporting only the favourable one is not allowed.
 
-**Secondary table (in-house test set)**: 226 Zhuang→Chinese items with human references and 100 Chinese→Zhuang items on the same topics, provided as a supplement and not used as a basis for claims.
+**Secondary table (in-house test set)**: 226 Zhuang→Chinese items with human references and 100 Chinese→Zhuang items on the same topics (public versions: 222/98, with 4/2 items withheld for privacy), provided as a supplement and not used as a basis for claims.
+
+> For a systematic summary of the seven evaluation pitfalls, see §5.4.
 
 ---
 
@@ -253,7 +264,7 @@ In the Zhuang→Chinese direction, **no significant difference was detected** am
 
 ### Contributions
 
-1. **A complete low-resource data-engineering pipeline with no native-speaker involvement**, going from 4,455 raw documents to 149,224 training items (+114 augmentation = 149,338), reproducible end to end (**205 scripts / 26,945 lines**, excluding snapshot backups and figure scripts), with human involvement limited to three key decisions and a few sampling checks (see the "manual review" steps in 3.3.2 and 3.4).
+1. **A complete human-guided, judgment-layer-automated low-resource data-engineering pipeline**, going from 4,455 raw documents to 149,224 training items (+114 augmentation = 149,338), reproducible end to end (**213 scripts (~27,900 lines; counting rule in Appendix B)**, excluding snapshot backups and figure scripts). All **14** human interventions are listed item by item, classified as decision layer vs judgment supervision (§3.2), with no item-level human annotation anywhere; the data-construction judgment layer involves no native-speaker participation, while the native-speaker evaluation of model translation quality has not yet been completed under the protocol of §5.5.6.
 2. **One piece of quantitative evidence**: the naive rule (overall CJK ratio) attains a recall of **0% (0/89)** on the Zhuang–Chinese bilingual class at the critical step, whereas the structural criterion (language composition of body lines) reaches **96.6% (86/89)**. Note that this 96.6% is **the agreement rate between two automatic criteria**, with the agent's labels rather than a human gold standard as the reference, and that the structural criterion's precision is only **37.6%** (of 229 documents judged bilingual, only 86 are correct; 115 Zhuang-only and 28 Chinese-only documents were misclassified as bilingual)—so it shows only that "rule-first approaches fail completely at the step where they are most needed", and must not be read as "the agent's accuracy is 97%".
 3. **A reproducible negative result**: agreement in chunk counts is not a valid proxy for pairing quality (29% spot-check error rate), and automated pipelines must build in quantitative QC.
 4. **A transferable methodological finding**: lexical augmentation should substitute on the low-resource side rather than the high-resource side—acceptability can be guaranteed directly by the dictionary's synonymy declarations, whereas collocation acceptability on the high-resource side cannot be safeguarded by statistical validation. This finding is presented as methodological discussion, not as a data contribution.

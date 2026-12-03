@@ -1,4 +1,4 @@
-# Chapter 2 Draft: Related Work
+# Chapter 2 Related Work
 
 > Only four lines directly relevant to this work are covered; for each we state "what they achieved, what they left open, and which part we take up".
 
@@ -70,7 +70,7 @@ Chitale et al. (2026) present UPDESH, which uses open-source large models (≥23
 
 **Relevance to this work**:
 
-- **Scale comparison**: 950万 (9.5 million) vs. our 14.9万 (149,000), two orders of magnitude smaller. **This is a reminder that we cannot use "more data" as a selling point**; only "degree of automation" and "data provenance" can serve that role.
+- **Scale comparison**: 950万 (9.5 million) vs. our 14.9万 (149,000), about 64× smaller (close to two orders of magnitude). **This is a reminder that we cannot use "more data" as a selling point**; only "degree of automation" and "data provenance" can serve that role.
 - **Methodological comparison**: they rely on large-model generation; we rely on human-produced target text plus AI judgement. The trade-offs between the two routes should be discussed in the discussion chapter.
 
 ### 2.2.3 Multi-agent language data cleaning (2026)
@@ -81,9 +81,17 @@ OSASERI & Usiobaifo (2026) propose a multi-agent framework for Nigerian language
 
 ### 2.2.4 Weakly supervised data construction (LREC 2026)
 
-An LREC 2026 paper (Panahi et al., 2026, *SynthLLM*) uses internal Wikipedia links as weak supervision signals to construct a low-resource-language dataset, then filters noise with multiple LLMs, reaching 5 times the size of existing datasets.
+An LREC 2026 paper (Panahi et al., 2026, *SynthLLM*) uses a generate-and-annotate paradigm—a smaller model generates text and a stronger model annotates it—to build 100,000 synthetic Farsi NLI instances. It shares with this work the idea of supplementing low-resource tasks with synthetic data, but its task is classification rather than translation, and it does not use Wikipedia internal links.
 
 **Common ground with this work**: **using structural signals in place of human annotation**. They use hyperlinks; we use bilingual layout structure (Zhuang title + Chinese title + Zhuang body).
+
+### 2.2.5 The small-parameter, data-centric route: Seed-X (2025)
+
+Seed-X (Cheng et al., arXiv:2507.13618) attains translation quality comparable to GPT-4o and Gemini-2.5 across 28 languages with 7B parameters, via large-scale high-quality multilingual pretraining + CoT instruction tuning + reinforcement learning (PPO with a reward model). It is a representative piece of evidence for the judgment that "high-quality data can let small parameter counts match large models".
+
+**Contrast with this work**: all 28 languages of Seed-X are resource-rich; its key assets are data scale, quality pipelines, and compute. Zhuang has neither—its teacher model is itself unreliable (near-defunct zero-shot), and no large-scale multilingual pretraining corpus exists. This work therefore studies the situation Seed-X does not cover: **when the teacher is unavailable, linguistic knowledge fills the judgment gap, and agents take over the judgment steps of data engineering.** The two routes are complementary, not competing.
+
+> **A counter-directional piece of evidence (recorded honestly)**: Alibaba's HalloMTBench multilingual translation hallucination benchmark (2025-10) reports that Seed-X-PPO-7B has the highest hallucination rate among 17 evaluated models—the reliability of the "small parameters match large models" route is being questioned by follow-up work; this work's design of anchoring training targets to human text is conservative with respect to this class of risk.
 
 ---
 
@@ -112,6 +120,8 @@ BLEU is extremely sensitive to tokenisation and text normalisation. Two typical 
 
 **Before comparing BLEU across papers, one must confirm that tool, tokeniser, and normalisation all agree.** All scores in this work are produced uniformly by `scripts/eval_zhuangbench.py`; the evaluation settings are given in 4.2.3.
 
+> For a systematic summary of the seven evaluation pitfalls, see §5.4 (this subsection lists only the two directly related to BLEU comparability).
+
 ---
 
 ### 2.3.4 Language technology in the service of language itself: a new direction in 2026
@@ -134,7 +144,7 @@ The Jungar Tuvan work (Field Matters 2026) uses a two-stage pipeline of "neural 
 | **Morpheme dictionaries hurt** | In most cases, **providing a morpheme dictionary is worse than providing none** |
 | Performance grows logarithmically with the number of examples | The gain from the number of few-shot examples is logarithmic, not linear |
 
-**Relevance to this work (important)**: the second finding **independently reaches the same conclusion** as the three-arm experiment in Chapter 4—inserting dictionary entries into the prompt is not a gain but an interference (our measurement: v6 chrF 26.84→25.04, DeepSeek 29.38→28.28, both models declining). Together with Zhang et al.'s (2024) conclusion on Zhuang (bare word lists are ineffective, parallel example sentences are effective), **three independent lines of evidence point to the same thing: a bare word list is a bad signal; "how a whole sentence is translated" is a good signal.**
+**Relevance to this work (important)**: the second finding **independently reaches the same conclusion** as the term-injection experiment in Chapter 4—inserting dictionary entries into the prompt is not a gain but an interference (our measurement: v6 chrF 26.84→25.04, DeepSeek 29.38→28.28, both models declining). Together with Zhang et al.'s (2024) conclusion on Zhuang (bare word lists are ineffective, parallel example sentences are effective), **three independent lines of evidence point to the same thing: a bare word list is a bad signal; "how a whole sentence is translated" is a good signal.**
 
 This three-way consistency means the negative results of this work are no longer isolated, and can be cited in the introduction as external corroboration.
 
@@ -187,14 +197,15 @@ exists, no              no real instance)      insufficient
 fine-tuning)                                   (protocol needed)
    └───────────────────────┴──────────────────────┘
                            ↓
-                      A complete automated pipeline instance
-                      on a real language (the position of this work)
+                      A linguistically-guided data-engineering
+                      instance on a real language (judgment layer
+                      automated; the position of this work)
 ```
 
 **This work does not claim**: a new paradigm, a new benchmark, or a new model architecture.
 
 **This work claims**:
-1. A complete instance of agentic data engineering on a real extremely low-resource language (including engineering effort and a list of failures)
+1. A complete instance of agentic data engineering on a real extremely low-resource language (its criteria coming from the engineering of linguistic knowledge—a bidirectional dictionary and orthography/script-structure knowledge; including engineering effort and a list of failures)
 2. On the same external benchmark, quantifying the ceiling of the fine-tuning route and correcting the existing judgement that "training-free methods approach fine-tuning of small models"
 3. Documenting **7 failed experiments** and **6 evaluation pitfalls**, which are almost never published in comparable literature
 4. Providing a "data-layer" solution that, together with HYGRAM (teaching-material layer) and automatic interlinear glossing (documentation layer), forms a complete path for extremely low-resource language technology
@@ -207,11 +218,11 @@ fine-tuning)                                   (protocol needed)
 
 1. Zhang, C., Liu, X., Lin, J., & Feng, Y. (2024). Teaching Large Language Models an Unseen Language on the Fly. *Findings of ACL 2024*, 8783–8800. DOI: 10.18653/v1/2024.findings-acl.519
 2. Vamvas, J., Pérez Prat, J., Heldstab, S., Fischer, D., Ahmadi, A., & Sennrich, R. (2026). Translation Asymmetry in LLMs as a Data Augmentation Factor: A Case Study for 6 Romansh Language Varieties. *Findings of EMNLP 2026*, 4837–4861. https://aclanthology.org/2026.findings-emnlp.230/
-3. Umar, A., Bashir, A., & Mohammed, I. (2026). Anchoring the Judge: Curriculum-Based Adaptation and Reference-Anchored MQM for LLM-Based MT of an Unseen Low-Resource Language — A Case of Nupe. *LoResLM 2026*, 200–211. https://aclanthology.org/2026.loreslm-1.19/
+3. Umar, U. B., Bashir, S. A., & Mohammed, A. D. (2026). Anchoring the Judge: Curriculum-Based Adaptation and Reference-Anchored MQM for LLM-Based MT of an Unseen Low-Resource Language — A Case of Nupe. *LoResLM 2026*, 200–211. https://aclanthology.org/2026.loreslm-1.19/
 4. *Exploring Autonomous Agentic Data Engineering for Model Specialization*. arXiv:2605.30407 (2026-05). https://arxiv.org/abs/2605.30407
 5. Chitale, P., et al. (2026). UPDESH: Synthesizing Grounded Instruction Tuning Data for 13 Indic Languages. *ACL 2026 (Long)*, 37997–38041. https://aclanthology.org/2026.acl-long.1763/
-6. OSASERI, O., & Usiobaifo, A. (2026). A Multi-Agent LLM Framework for Nigerian Language Data Engineering. *JETE* 8(3), 19–33.
-7. Panahi, M., Nedumpozhimana, V., & Kelleher, J. (2026). SynthLLM: An LLM-based Scalable Synthetic Data Generation Pipeline for Low-Resource Languages. *LREC 2026*, 10776–10791. https://aclanthology.org/2026.lrec-1.844/
+6. OSASERI, R., & Usiobaifo, R. A. (2026). A Multi-Agent LLM Framework for Nigerian Language Data Engineering. *JETE* 8(3), 19–33.
+7. Panahi, S., Nedumpozhimana, V., & Kelleher, J. (2026). SynthLLM: An LLM-based Scalable Synthetic Data Generation Pipeline for Low-Resource Languages. *LREC 2026*, 10776–10791. https://aclanthology.org/2026.lrec-1.844/
 8. Tanzer, G., et al. (2024). A Benchmark for Learning to Translate a New Language from One Grammar Book (MTOB). *ICLR 2024*.
 9. Christian, S. (2026). Creating Grammar Teaching Material for Endangered Languages with Hybrid Grammar Induction (HYGRAM). *Findings of ACL 2026*, 26628–26643. DOI: 10.18653/v1/2026.findings-acl.1327
 10. *Hybrid Neural-LLM Pipeline for Morphological Glossing in Endangered Language Documentation: A Case Study of Jungar Tuvan*. *Field Matters 2026*. https://aclanthology.org/2026.fieldmatters-1.3/

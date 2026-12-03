@@ -26,7 +26,7 @@ v5 改为替换**壮语侧，中文侧完全不动**：
 适用范围：**只处理简单句**（5–30 字、逗号≤1、无分号/冒号/顿号/括号/引号/书名号、
 无关联词）。与方法原文一致：同义反义替换只适用于简单句，长句换词会产生病句。
 
-输出（增强数据_同义反义/）：
+输出（train_data/augment/）：
   synonym.jsonl   同义替换（壮语侧），可直接并入训练集
   antonym.jsonl   反义替换（双侧）
   待人工筛检.tsv  随机 60 条，供人工判定（对应方法原文的"人工筛检"环节）
@@ -55,7 +55,7 @@ if hasattr(sys.stdout, "reconfigure"):
 BASE = os.environ.get("ZHUANG_DATA_DIR", os.getcwd())
 ZW_HAN = os.environ.get("ZHUANG_ZW_HAN_XLSX", os.path.join(BASE, "dict_zw_han.xlsx"))
 PAIRS_XLSX = os.environ.get("ZHUANG_PAIRS_XLSX", os.path.join(BASE, "parallel_pairs.xlsx"))
-OUT_DIR = os.path.join(BASE, "增强数据_同义反义")
+OUT_DIR = os.environ.get("ZHUANG_AUGMENT_DIR", os.path.join(BASE, "train_data", "augment"))
 os.makedirs(OUT_DIR, exist_ok=True)
 
 SENSE_SPLIT = re.compile(r"[①②③④⑤⑥⑦⑧⑨⑩⑪⑫]")

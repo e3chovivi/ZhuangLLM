@@ -13,7 +13,9 @@ python3 -m pip install sacrebleu openpyxl   # evaluation and dictionary reading
 python3 -m venv .venv && .venv/bin/pip install sacrebleu openpyxl
 ```
 
-**Data locations**: `最终训练数据/` (149,224 instances across 4 task directories), `审计报告_十八/zb_test_full_200.json` (ZhuangBench, 200 items), `审计报告_十八/zb_v10/`, `zb_plain/`, `zb_final/` (model predictions).
+**Data locations**: `train_data/` (149,224 instances across 4 task directories), `workspace/zb_test_full_200.json` (ZhuangBench, 200 items), `workspace/zb_v10/`, `zb_plain/`, `zb_final/` (model predictions).
+
+> **Scope note**: the commands in this appendix refer to the full workspace used to build this paper (including corpora and internal tooling that are not redistributed); they document how each number is computed. Directly runnable in this repository: the scoring scripts and prediction files in §B.10.
 
 ---
 
@@ -23,13 +25,15 @@ python3 -m venv .venv && .venv/bin/pip install sacrebleu openpyxl
 |---|---|---|
 | 4,455 documents / 2,502万字 | Cleaned corpus size | `find *清洗结果 -name "*.md" \| wc -l` → 4455; sum `len(text)` over all files → 25,020,143 characters |
 | 3,411 / 656 / 388 | Documents per category | `ls *清洗结果/纯壮语/*.md \| wc -l`, etc. |
-| 149,224 | Training instances | `cat 最终训练数据/*/*.jsonl \| wc -l` |
-| 114 | Synonym/antonym augmentation | `cat 增强数据_同义反义/*.jsonl \| wc -l` (111 synonym + 3 antonym) |
+| 149,224 | Training instances | `cat train_data/*/*.jsonl \| wc -l` |
+| 114 | Synonym/antonym augmentation | `cat train_data/augment/*.jsonl \| wc -l` (111 synonym + 3 antonym) |
 | 149,338 | Total including augmentation | 149,224 + 114 |
-| 79.3% | Share of human-authored targets | `(149224 − 30882) / 149224` = 118,342 / 149,224 = 79.3% |
+| 79.3% | Share of model-free samples | `(149224 − 30882) / 149224` = 118,342 / 149,224 = 79.3% |
+| 89.7% | Share of human answers across the full pool | `(149224 − 15441) / 149224` = 133,783 / 149,224 = 89.7% |
+| 10.3% | Share of model-generated answers across the full pool | `15441 / 149224` = 10.3% |
 | 20.7% | Share of model-involved data (file level) | 30,882 / 149,224; of which **model-generated answers** are 15,441 (10.3%), the other half being human Zhuang source text |
-| 9.26% | Distillation share during training sampling | 7,000 / 75,606 (see `训练混合集/train_mix_v1.jsonl`) |
-| 205 / 26,945 | Scripts / lines | `find . -name "*.py" -not -path "./figs/*" -not -path "./复核备份*" -not -path "./release*" \| wc -l`; same with `-exec cat {} + \| wc -l` |
+| 9.26% | Model-generated answers in the base mix (v1) sample | 7,000 / 75,606 (see `train_data/mix/train_mix_v1.jsonl`); both distillation files together are 18.5% |
+| 213 / ~27,900 | Scripts / lines | `find . -name "*.py" -not -path "./figs/*" -not -path "./复核备份*" -not -path "./备份_*" -not -path "./figs/*" -not -path "./复核_*.py" | wc -l` → 213; same with `-exec cat {} + | wc -l` → 27,900. Counting rule excludes backups and fact-check scripts; the 2026-10-28 snapshot was 205 / 26,967. |
 | 23,968 / 52,383 | Zhuang–Chinese / Chinese–Zhuang dictionary entries | `python3 -c "import openpyxl; print(openpyxl.load_workbook('壮汉词典.xlsx',read_only=True).active.max_row)"` (subtract 1 for header) |
 
 ---
@@ -52,7 +56,7 @@ Expected output:
   hard:   za  0/65   zh  0/65   either  0/65
 ```
 
-Criterion: a test item (Zhuang side or Chinese side) is contaminated if, after punctuation removal and lower-casing, it occurs as a substring of any training text in `最终训练数据/`.
+Criterion: a test item (Zhuang side or Chinese side) is contaminated if, after punctuation removal and lower-casing, it occurs as a substring of any training text in `train_data/`.
 
 **Optional** — implementation-independent check:
 
@@ -60,10 +64,10 @@ Criterion: a test item (Zhuang side or Chinese side) is contaminated if, after p
 import json, re, glob
 def clean(s): return re.sub(r"[^\u4e00-\u9fffA-Za-z]", "", s or "").lower()
 blob = "\n".join(clean(m.get("content",""))
-                 for p in glob.glob("最终训练数据/**/*.jsonl", recursive=True)
+                 for p in glob.glob("train_data/**/*.jsonl", recursive=True)
                  for line in open(p, encoding="utf-8")
                  for m in json.loads(line).get("conversations", []))
-T = json.load(open("审计报告_十八/zb_test_full_200.json", encoding="utf-8"))
+T = json.load(open("workspace/zb_test_full_200.json", encoding="utf-8"))
 print("za:", sum(1 for r in T if clean(r["za"]) in blob))   # 36
 print("zh:", sum(1 for r in T if clean(r["zh"]) in blob))   # 57
 ```
@@ -87,7 +91,7 @@ Expected (164-item clean subset, plain prompt, corpus-level chrF / BLEU):
 | Chinese→Zhuang | DeepSeek-v4-flash | 35.66 | 10.82 |
 | Chinese→Zhuang | GLM-5.3-flash | 40.65 | 9.52 |
 
-**Tokenisation**: `tokenize=zh` for Chinese output, `tokenize=13a` for Zhuang output. **Using the wrong one is destructive** — for Zhuang, `13a` gives 28.95, `zh` gives 27.85, `none` gives 23.11.
+**Tokenisation**: `tokenize=zh` for Chinese output, `tokenize=13a` for Zhuang output. **Using the wrong one is destructive** — for Zhuang, `13a` gives 28.95, `zh` gives 28.22, `none` gives 23.37.
 
 ---
 
@@ -103,11 +107,13 @@ Three sets of expected values, corresponding to the three bases used in the pape
 |---|---|---|
 | **Sentence-level chrF mean** (paired bootstrap, 10,000 resamples, seed=42) | +0.19 [−2.44, +2.81], p=0.886 | — |
 | **Corpus-level chrF** (corpus recomputed on each resample, 2,000 resamples) | −0.47 [−2.81, +2.01], p=0.696 | +19.68 [+16.64, +22.49], p<0.001 |
-| By difficulty (sentence mean, each split vs its strongest plain baseline) | easy +6.16 [−1.54,+13.69] p=0.105; medium −3.53 [−7.23,+0.23] p=0.069; hard −1.79 [−5.39,+1.68] p=0.314 | medium +20.61 [+17.45,+24.05]; hard +19.81 [+16.03,+23.56]; easy +16.00 [+12.14,+20.01], all p<0.001 |
+| By difficulty (sentence mean, each split vs its best-scoring plain baseline) | easy +6.16 [−1.54,+13.69] p=0.105; medium −3.53 [−7.23,+0.23] p=0.069; hard −1.79 [−5.39,+1.68] p=0.314 | medium +20.61 [+17.45,+24.05]; hard +19.81 [+16.03,+23.56]; easy +16.00 [+12.14,+20.01], all p<0.001 |
 
 **Why two bases**: the main table reports corpus-level scores (aggregated over all n-grams), whereas a mean of sentence-level scores is a different estimator whose **sign can differ** (here 40.03 < 40.50 while the sentence-mean difference is +0.19). The paper reports both so that the main table and the significance test can be reconciled.
 
 **MDE**: 3.76–4.77 chrF (varies with the comparison; 80% power, two-sided α=.05).
+
+A complete machine-readable recomputation is in `recompute/bootstrap_2026-11-11.json` (164-item Zhuang-side clean subset; paired sentence-level chrF, 10,000 resamples, seed=42).
 
 ---
 
@@ -171,3 +177,33 @@ Five gates:
 | v11 adapter | Discarded and not retained; only training log and evaluation results remain |
 
 **None of these may appear in the paper body.** All such references have been flagged or removed.
+
+
+---
+
+## B.10 Clean ablation and 70K results
+
+```bash
+mkdir -p /tmp/zhuang_70k
+tar -xzf eval/results/ablation/scale_70000_pred.tar.gz -C /tmp/zhuang_70k
+python eval/ablation_scripts/score_arm.py \
+  --pred-dir /tmp/zhuang_70k/pred \
+  --test eval/results/ablation/zb_test_full_200.json \
+  --clean-ids eval/results/ablation/clean_ids_164.json \
+  --out /tmp/zhuang_70k/scores.json
+
+python eval/selfbuilt_scripts/score_selfbuilt_local.py \
+  --data-dir eval/results/selfbuilt \
+  --pred-file eval/results/selfbuilt/selfbuilt_results.tar.gz \
+  --tag 70k
+```
+
+The public release also provides a one-command wrapper:
+
+```bash
+cd ZhuangLLM
+python scripts/score_release.py --benchmark --arm 70k
+python scripts/score_release.py --selfbuilt   # public sets 222/98
+```
+
+Expected 70K scores: Chinese→Zhuang **34.72 BLEU / 62.76 chrF**; Zhuang→Chinese **45.90 / 39.67**. The 70K−v10 significance uses seed=42 paired bootstrap: 2,000 corpus-level resamples for ZhuangBench and 10,000 sentence-level resamples for the in-house sets.

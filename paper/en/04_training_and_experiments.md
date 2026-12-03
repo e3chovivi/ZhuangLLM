@@ -1,6 +1,5 @@
-# Chapter 4 Draft: Training, Experiments, and Negative Results
+# Chapter 4 Training, Experiments, and Negative Results
 
-> Status: draft. The training ablation has been cancelled after argumentation (the main model v10 never used curriculum order; see 4.5.2), and this chapter no longer reserves space for it.
 > All numbers are produced by `scripts/eval_zhuangbench.py`; see `论文_实验结果_正式表.md`.
 
 ---
@@ -17,7 +16,7 @@
 | Learning rate | 6e-5 (main training: 2e-4 cosine in the first round) |
 | Epochs | 2 |
 | Context | 2048 (packed) / 8192 (long-document rounds, unpacked) |
-| Random seed | 2026 |
+| Random seed | v1=3407; v6–v10=33; clean ablation 2026=2026 |
 | Hardware | Single GPU (4090 24G / 3090 48G / 4090 48G) |
 
 **Why 9B rather than a larger model**: two reasons. ① **Engineering feasibility**: a 9B model can run QLoRA stably on a single 24–48G GPU (this project actually used 4090 24G and 3090/4090 48G), consistent with the low-cost constraint. ② **Attributability**: the comparison models here are large API models (with far more parameters than 9B), so under this setting the result that "the 9B student scores higher than the larger teachers" **cannot be due to parameter count** and can only come from the data. Conversely, with a 200B base model it would no longer be possible to separate the contributions of "data" and "parameters" from the results.
@@ -38,7 +37,7 @@ The 149,224 training items (+114 synonym/antonym augmentation = 149,338) are div
 |---|---:|---:|---|
 | Dictionary | 76,351 | Down-adjusted to ≤40% | Entries are naturally numerous; feeding all of them would degrade the model into a "dictionary lookup tool" |
 | Constrained translation | 25,130 | Main component | Human parallel corpus |
-| Distillation supplement | 30,882 | Pressed down to 9.26% | Used only to supplement Zhuang-only monolingual text |
+| Distillation supplement | 30,882 | Base mix (v1): model-generated half 9.26%; both files 18.5% | Used only to supplement Zhuang-only monolingual text; half the answers are model-generated and half are human originals |
 | Full-document/paragraph translation | 4,743 | Weighted | Long-document ability |
 | Writing/continuation | 12,118 | Weighted | Generation ability |
 
@@ -68,7 +67,7 @@ It was chosen as the sole basis for external claims for three reasons:
 2. **Prior published results exist** for direct comparison (DiPMT++: best Chinese→Zhuang 16.4 BLEU @ Qwen-72B; best Zhuang→Chinese 31.9 BLEU @ GPT-4)
 3. **It has three difficulty splits** (easy 75 / medium 60 / hard 65), revealing the ability distribution
 
-**Secondary table: in-house test set** (226 Zhuang→Chinese items with human references and 100 Chinese→Zhuang items on the same topics), used only as an internal iteration reference and not as a basis for claims.
+**Secondary table: in-house test set** (226 Zhuang→Chinese items with human references and 100 Chinese→Zhuang items on the same topics; public versions 222/98, with 4/2 items withheld for privacy), used only as an internal iteration reference and not as a basis for claims.
 
 ### 4.2.2 Decontamination
 
@@ -105,6 +104,7 @@ A **substring-level** criterion is used: a test sentence (punctuation removed, l
 | GLM-5.3-flash | API | Off (batches for which this model cannot disable thinking are annotated) |
 | Qwen3.8-flash | API | `enable_thinking: false` |
 | MiMo-v2.6-flash | API | Explicitly disabled |
+| GPT-6.2-sol | API | Off |
 
 **Both prompt conditions are run**:
 - **plain**: a plain prompt identical in conditions to those used for the local model (`请将下面的壮语翻译成中文。\n{原文}`), for fair comparison
@@ -120,13 +120,17 @@ A **substring-level** criterion is used: a test sentence (punctuation removed, l
 
 | Model | Condition | n | BLEU | chrF |
 |---|---|---:|---:|---:|
+| **70K single-pass (this work, 9B)** | plain | 164 | **34.72** | **62.76** |
 | **v10 (this work, 9B)** | plain | 164 | **28.95** | **60.17** |
+| GPT-6.2-sol | plain | 164 | 10.02 | 40.80 |
 | GLM-5.3-flash | plain | 163 | 9.52 | 40.65 |
 | DeepSeek-v4-flash | strict | 164 | 11.27 | 40.40 |
 | DeepSeek-v4-flash | plain | 164 | 10.82 | 35.66 |
 | Qwen3.8-flash | strict | 164 | 0.55 | 21.81 |
 | Qwen3.8-flash | plain | 164 | 0.38 | 20.16 |
 | MiMo-v2.6-flash | plain | 164 | 0.06 | 9.81 |
+
+> *GPT-6.2-sol protocol:* outputs were post-processed uniformly (strip Markdown markers and translator notes, keep the first body block); 6 of 164 items returned Chinese rather than Zhuang. The 70K single-pass run is the leak-free rerun configuration; see §4.3.3.
 
 **By difficulty:**
 
@@ -146,7 +150,7 @@ A **substring-level** criterion is used: a test sentence (punctuation removed, l
 | v10 − Qwen | +40.99 | [+38.63, +43.39] | <0.001 | 3.39 | **Significant** |
 | v10 − MiMo | +50.95 | [+48.52, +53.39] | <0.001 | 3.45 | **Significant** |
 
-**Verdict**: in the Chinese→Zhuang direction, v10 leads the strongest plain-condition opponent (GLM) in each of the three difficulty splits, and a paired bootstrap was run for each split:
+**Verdict**: in the Chinese→Zhuang direction, v10 leads the best-scoring plain-condition baseline (GLM) in each of the three difficulty splits, and a paired bootstrap was run for each split:
 
 | Difficulty | n | v10 (corpus-level) | GLM (corpus-level) | Sentence-level mean difference | 95% CI (sentence-level) | Corpus-level difference | p | Verdict |
 |---|---:|---:|---:|---:|---|---:|---:|---|
@@ -156,15 +160,13 @@ A **substring-level** criterion is used: a test sentence (punctuation removed, l
 
 > *Note (definition):* the CIs and p-values come from **paired sentence-level chrF means**; the "corpus-level difference" is the direct subtraction of corpus chrF for the same two splits and can be checked against the main-table readings. The two differ slightly (e.g. medium +20.61 vs +20.77) because they are different estimators, not because of an arithmetic error.
 
-The three split differences (+16.00 / +19.81 / +20.61) are each at least 3.4× the MDE of the corresponding overall comparison (3.09–4.77 chrF); computed against each split's own MDE, the multiples are even higher. **This is the firmest conclusion of this work.**
+The three split differences (+16.00 / +19.81 / +20.61) are about 3.4–6.7× the overall MDE (3.09–4.77 chrF); computed against each split's own MDE, the smallest multiple is about 2.8×. **This is the firmest conclusion of this work.**
 
-> *Correction (2026-10-27):* the text previously read "13.64–20.77 points (medium +20.77, hard +18.86, easy +13.64)",
-> where 20.77 was measured against GLM and 18.86/13.64 against DeepSeek strict, so **the baselines were not uniform across the three splits**
-> and no per-difficulty significance test had been run. The baselines are now unified as "the strongest plain-condition opponent in that split", and empirically measured bootstrap results have been added.
+> *Definition:* the three split-level differences use the best-scoring plain baseline in that split as the reference; per-split significance is measured by paired bootstrap (10,000 resamples, seed=42).
 
-![Figure 3 Main results comparison](../../figs/fig3_main_results.png)
+![Figure 3 Main results comparison](figs/fig3_main_results.png)
 
-*Figure 3: Main results on the 164 clean items. Bars = corpus-level chrF under the plain prompt; hollow circles = strict prompt (run for only some baselines). (a) Chinese→Zhuang: the 9B model leads the strongest plain baseline (GLM) by +19.19 chrF (paired bootstrap, 10,000 resamples, 95% CI [17.07, 21.41], p<.001); the brackets show **paired difference intervals**, not per-model error bars. (b) Zhuang→Chinese: v10 / DeepSeek / GLM are within 2 points of one another, and no significant difference was detected in any pairwise comparison (p=0.886 vs DeepSeek, p=0.597 vs GLM); the vertical ruler marks the minimum detectable effect (≈3.8 chrF): differences smaller than this cannot be resolved at this sample size, so the text may only say "no difference was detected", never "equivalence".*
+*Figure 3: Main results on the 164 clean items. Bars = corpus-level chrF under the plain prompt; hollow circles = strict prompt (run for only some baselines). (a) Chinese→Zhuang: the 9B model leads the best-scoring plain baseline (GLM) by +19.19 chrF (paired bootstrap, 10,000 resamples, 95% CI [17.07, 21.41], p<.001); the brackets show **paired difference intervals**, not per-model error bars. (b) Zhuang→Chinese: v10 / DeepSeek / GLM are within 2 points of one another, and no significant difference was detected in any pairwise comparison (p=0.886 vs DeepSeek, p=0.597 vs GLM); the vertical ruler marks the minimum detectable effect (≈3.8 chrF): differences smaller than this cannot be resolved at this sample size, so the text may only say "no difference was detected", never "equivalence".*
 
 ### 4.3.2 Zhuang→Chinese (A Direction That Must Be Interpreted by Difficulty)
 
@@ -172,8 +174,10 @@ The three split differences (+16.00 / +19.81 / +20.61) are each at least 3.4× t
 |---|---|---:|---:|---:|
 | DeepSeek-v4-flash | strict | 164 | 47.57 | **41.92** |
 | DeepSeek-v4-flash | plain | 164 | 45.89 | 40.50 |
-| GLM-5.3-flash | plain | 161 | 42.65 | 40.45 |
 | **v10 (this work, 9B)** | plain | 164 | **46.06** | 40.03 |
+| **70K single-pass (this work, 9B)** | plain | 164 | 45.90 | 39.67 |
+| GLM-5.3-flash | plain | 161 | 42.65 | 40.45 |
+| GPT-6.2-sol | plain | 164 | 41.66 | 37.96 |
 | MiMo-v2.6-flash | strict | 164 | 32.26 | 28.05 |
 | MiMo-v2.6-flash | plain | 164 | 4.09 | **9.48** |
 | Qwen3.8-flash | strict | 164 | 18.58 | 16.92 |
@@ -186,13 +190,12 @@ The three split differences (+16.00 / +19.81 / +20.61) are each at least 3.4× t
 | Comparison | Difference | 95% CI | p | MDE | Verdict |
 |---|---:|---|---:|---:|---|
 | v10 − DeepSeek (plain) | +0.19 | [−2.44, +2.81] | 0.886 | 3.76 | No significant difference detected |
-| v10 − DeepSeek (**strict**) | −1.07 | [−3.69, +1.62] | 0.425 | 4.21 | No significant difference detected |
+| v10 − DeepSeek (**strict**) | −1.07 | [−3.69, +1.62] | 0.425 | 3.81 | No significant difference detected |
 | v10 − GLM | +0.72 | [−1.87, +3.39] | 0.597 | 3.79 | No significant difference detected |
 
 > *Note (definition):* the CIs in the table above come from **paired sentence-level chrF means**; the chrF in the main table is **corpus-level**.
 > These are different estimators and may even have opposite signs (corpus-level v10 40.03 < DS plain 40.50, while the sentence-level mean difference is +0.19).
-> The strict-condition row was added on 2026-10-27—the original draft tested only plain and then declared "no difference detected against the strongest comparison",
-> whereas under the strict condition DeepSeek scores 41.92 (higher than v10's 40.03).
+> The strict-condition row additionally reports DeepSeek under the strict prompt: 41.92 (higher than v10's 40.03), so that the comparison is not restricted to the plain condition.
 
 **Corpus-level paired bootstrap (recomputing corpus chrF after each resample, on the same definition as the main table)**:
 
@@ -211,7 +214,7 @@ The three split differences (+16.00 / +19.81 / +20.61) are each at least 3.4× t
 | GLM | 43.77 | 36.70 | 45.46 |
 | **v10** | 42.67 | 34.88 | **54.04** |
 
-**v10 leads by +6.16 points on easy (95% CI [−1.54, +13.69], p=0.105), trails by −3.53 points on medium ([−7.23, +0.23], p=0.069), and trails by −1.79 points on hard ([−5.39, +1.68], p=0.314); no split reaches significance.**
+**Against plain opponents, v10 leads by +6.16 points on easy (95% CI [−1.54, +13.69], p=0.105), trails by −3.53 points on medium ([−7.23, +0.23], p=0.069), and trails by −1.79 points on hard ([−5.39, +1.68], p=0.314); no split reaches significance. Against DeepSeek strict, however, medium is −5.25 (95% CI [−8.86, −1.68], p=0.005), a significant deficit.**
 
 > *Note (definition):* the table above reports **corpus-level chrF** (easy +5.67 / medium −2.92 / hard −1.82);
 > the differences cited in the text are differences in **mean sentence-level chrF**, and the two may have opposite signs. All significance verdicts follow
@@ -224,7 +227,46 @@ This difference must be reported faithfully; there are two possible explanations
 
 **Explanation 2 is consistent with an early-project judgement**: the bottleneck in Zhuang→Chinese is "whole-sentence structural understanding" (word order, constituents, semantic reorganisation), not lexical mapping. After v9 added full-document training, the full-document holdout improved by 7.5 points, but overall Zhuang→Chinese improved by only 0.58.
 
-**Statement of the conclusion**: in the Zhuang→Chinese direction, **no significant difference was detected** between this work and the strongest comparison model; by difficulty, v10 is ahead on simple sentences and slightly behind on medium and hard ones. **This must not be written as an equivalence claim.**
+**Statement of the conclusion**: in the Zhuang→Chinese direction, **no overall significant difference was detected** between this work and the best-scoring comparison model; by difficulty, v10 is ahead on simple sentences but significantly behind on the medium split against DeepSeek strict (−5.25 chrF, p=0.005). **This must not be written as an equivalence claim.**
+
+---
+
+## 4.3.3 Clean Data-Efficiency Rerun (2026-11-02)
+
+To separate data scale, training recipe, and measurement validity, we reran 5K, 20K, and 70K nested subsets under the same Qwen3.5-9B base and QLoRA recipe (r=64, α=128, lr 6e-5, 2 epochs, sequence length 2048, seed 2026). Data were stratified from the 149,224-item pool with 5K ⊂ 20K ⊂ 70K. Inference disabled thinking, used greedy decoding with max_new_tokens=256, and loaded adapters directly. All scores use the 164-item decontaminated ZhuangBench subset.
+
+| Arm | Chinese→Zhuang BLEU / chrF | Zhuang→Chinese BLEU / chrF |
+|---:|---|---|
+| 5K | 11.05 / 39.86 | 27.23 / 25.11 |
+| 20K | 26.47 / 55.19 | 44.00 / 38.02 |
+| 70K | **34.72 / 62.76** | **45.90 / 39.67** |
+| v10 (incremental chain, reference) | 28.95 / 60.17 | 46.06 / 40.03 |
+
+**Difficulty-level chrF:**
+
+| Arm | zh→za easy | medium | hard | za→zh easy | medium | hard |
+|---|---:|---:|---:|---:|---:|---:|
+| 5K | 48.87 | 42.72 | 35.88 | 32.50 | 30.66 | 19.79 |
+| 20K | 60.82 | 61.33 | 49.84 | 42.08 | 41.43 | 34.73 |
+| 70K | 70.05 | 67.24 | 57.98 | 46.34 | 42.68 | 36.01 |
+| v10 | 66.69 | 65.49 | 55.15 | 54.04 | 42.67 | 34.88 |
+
+**Paired 70K−v10 tests (seed=42; 2,000 corpus-level resamples):**
+
+| Direction / metric | Difference | 95% CI | p | Verdict |
+|---|---:|---|---:|---|
+| zh→za corpus chrF | +2.59 | [+0.58, +4.80] | 0.011 | 70K higher |
+| zh→za corpus BLEU | +5.76 | [+2.13, +9.55] | 0.001 | 70K higher |
+| za→zh corpus chrF | −0.37 | [−2.64, +2.00] | 0.766 | No difference detected |
+| za→zh corpus BLEU | −0.16 | [−2.49, +2.44] | 0.952 | No difference detected |
+
+**Conclusion.** Gains are largest from 5K to 20K. From 20K to 70K, Chinese→Zhuang still improves by +7.57 chrF, while Zhuang→Chinese improves by +1.65. The single-run 70K model significantly exceeds v10 in Chinese→Zhuang and shows no detected difference in Zhuang→Chinese. 70K is the best tested point on this translation benchmark, not an upper bound; 20K→70K still gains +7.57 chrF, so it cannot be called saturated; 100K/140K were not tested.
+
+**Output health.** All three arms have thinking=0, empty=0, and no target-script failures. The 70K arm has no truncated outputs. The 5K Chinese→Zhuang arm has 12/200 (6%) and the 20K arm 3/200 (1.5%) truncated outputs; these were logged as warnings under a 50% hard threshold, so 5K scores carry this caveat.
+
+**Why the old curve is invalid.** The 2026-10-30 run combined enabled thinking, extensive 512-token truncation, missing adapter keys during PeftModel merging, lost original scale samples, fresh re-sampling in the rerun, and changes in quantisation/direct adapter loading. Old values such as 20K Chinese→Zhuang chrF 16.77, 70K 19.33, and Zhuang→Chinese ≤4.5 do not represent translation ability, and the entire gap cannot be attributed to thinking alone.
+
+**Boundaries.** The rerun uses fresh nested samples rather than byte-identical reconstruction of the lost files; no validation set was retained; the clean rerun has no no-dictionary arm; 70K and v10 have different data exposure; only translation benchmarks are compared.
 
 ---
 
@@ -232,7 +274,7 @@ This difference must be reported faithfully; there are two possible explanations
 
 This part is this work's most distinctive asset relative to comparable studies. Papers of this kind usually report only successes, and the details of failures are almost never published.
 
-![Figure 4 Overview of negative results](../../figs/fig4_negative_results.png)
+![Figure 4 Overview of negative results](figs/fig4_negative_results.png)
 
 *Figure 4: Overview of negative results. (a) chrF change relative to each experiment's own baseline; all 9 comparisons in the figure are negative (the +6.74 "with retrieval reference" arm of v11 is positive and counts as a partial success; see the main text of 4.4.7); only retrieval arm D has a bootstrap interval (−1.97, 95% CI [−3.29, −0.90], significantly negative), and the other eight report no intervals in the source, hence the blank entries. (b) Two failures that cannot be measured in chrF: mechanical chunk pairing, where 20 of 69 spot-checked pairs were wrong (29%), and antonym substitution, where only 3 items held. **Row denominators differ** (226 Zhuang→Chinese and 100 Chinese→Zhuang items from the in-house set, not ZhuangBench); across rows only signs and magnitudes are comparable, not absolute sizes.*
 
@@ -270,7 +312,7 @@ This part is this work's most distinctive asset relative to comparable studies. 
 
 **Hypothesis**: injecting dictionary-matched vocabulary into the prompt before translation improves terminology consistency.
 
-**Procedure**: a three-arm comparison (no assistance / term injection / example-sentence retrieval), run once each on the fine-tuned v6 and on un-fine-tuned DeepSeek.
+**Procedure**: a 2×2 four-arm comparison (v6 / DeepSeek × no assistance / term injection), run once for each cell.
 
 | Model | No assistance | Term injection | Change |
 |---|---:|---:|---:|
@@ -281,12 +323,10 @@ This part is this work's most distinctive asset relative to comparable studies. 
 
 **Explanation**: our "longest-match + first dictionary sense" version is noisy (polysemous words take only the first sense, and entries that do not fit the context still match), acting as interference rather than a gain for the model. This is consistent with the conclusion of Zhang et al. (2024): what works is not a bare word list but **parallel example retrieval**.
 
-**The value of this negative result**: it shows that "lexical mapping" is not the bottleneck in Zhuang→Chinese. Together with a word-sense quiz (v6 16/40 = 40% vs DS 10/40 = 25%), v6 has stronger lexical knowledge than DeepSeek yet still loses on whole-sentence translation—pointing to **whole-sentence structural understanding** as the bottleneck.
+**The value of this negative result**: it shows that "lexical mapping" is not the bottleneck in Zhuang→Chinese. The unarchived 40-item word-sense quiz is not used as evidence; the supported conclusion is only that terminology injection does not resolve whole-sentence translation, pointing tentatively to **whole-sentence structural understanding** as the bottleneck.
 
-> *Correction (2026-10-27) [data source]:* the original table in this section read `DeepSeek 26.43 → 37.85 (+11.42)` and claimed on that basis
-> "substantially beneficial for un-fine-tuned models". That figure came from a 26-item pilot on 2026-09-28 and **has been formally errata'd and voided by an internal project audit** (records in Supplementary Material S2):
-> ① 81% of the outputs were empty in each GLM arm; ② 84% of DeepSeek's +11.42 was concentrated in 4 classical-novel items, where the model **recited the source text verbatim**
-> (chrF 94–95) rather than translating; ③ re-running the same 4 items today makes the recitation disappear (94 → 22–30), i.e. it is **not reproducible**.
+> *Data note:* an early 26-item pilot reported `DeepSeek 26.43 → 37.85 (+11.42)` and claimed on that basis "substantially beneficial for un-fine-tuned models". That pilot is voided (records in Supplementary Material S2):
+> ① 81% of the outputs were empty in each GLM arm; ② 84% of DeepSeek's +11.42 was concentrated in 4 classical-novel items, where the model recited the source text verbatim (chrF 94–95) rather than translating; ③ re-running the same 4 items makes the recitation disappear (94 → 22–30), i.e. it is not reproducible.
 > The table now uses measured values on the 226-item clean test set (Supplementary Materials S2, S4).
 
 ### 4.4.4 Vector-Retrieval Reference Injection (failed)
@@ -350,13 +390,15 @@ See 3.4.2 in Chapter 3: chunks were paired by index, and spot-checking 69 pairs 
 
 **Hypothesis**: v10 has seen 40,174 "reference vocabulary" items (word-level) but never "reference example sentences" (sentence-level), and therefore copies a whole-sentence reference as if it were content to be translated. v11 explicitly teaches it to distinguish the two during training.
 
-**Procedure**: continued training from v10 for 6,071 items = 2,096 anchor items (anti-forgetting) + 1,750 rule-injection items + 1,743 reference-injection items + 524 anti-copying reinforcement items.
+**Procedure**: continued training from v10 for 6,071 items = 2,054 anchor items (2,096 minus 42 held out to the 123-item validation set; anti-forgetting) + 1,750 rule-injection items + 1,743 reference-injection items + 524 anti-copying reinforcement items.
 
 | Test item | v10 | v11 | Change |
 |---|---:|---:|---:|
 | Zhuang→Chinese, 226-item set (no reference) | 27.74 | **22.55** | **−5.19** |
 | Zhuang→Chinese + retrieval reference, 120 | 25.88 | **32.62** | **+6.74** |
 | Chinese→Zhuang, 100-item set | 55.33 | **46.74** | **−8.59** |
+
+> **Note**: +6.74 is relative to v10+reference (25.88), not to v10 bare (34.02); v11+reference 32.62 is still 1.40 below v10 bare. The 27.74/55.33 figures use the v11 evaluation setting (max_new differs from the 2026-11-02 in-house run); both are real.
 
 **The half that succeeded**: the copying rate fell from 12% to 1%, and overlap with the reference fell from 17.9 to 2.9 characters (close to the 2.3 of using no reference at all), showing that "use the reference without copying" was indeed learned.
 
@@ -393,7 +435,7 @@ The ablation would therefore test a strategy that **the current pipeline never u
 |---|---|---|
 | Alignment quality: mechanical pairing vs semantic alignment | Not done | Requires rebuilding the old data + 2 training runs |
 | Agent strength: strong vs weak model for judgement | Not done | Requires 1 training run + judgement cost |
-| Distillation share: 0% vs 20.7% | Not done | Requires 2 training runs |
+| Distillation share: 0% vs 20.7% of files (10.3% model-generated answers) | Not done | Requires 2 training runs |
 
 **This is an explicit gap in this chapter.** Reviewers are entitled to require these, and this paper lists them faithfully.
 
@@ -412,20 +454,18 @@ Both in the Chinese→Zhuang direction, on the same test set:
 | **v10 (this work)** | **9B open-source** | **28.95** | 46.06 |
 | Difference (against each best) | — | **+12.55** | **+14.16** |
 
-> *Correction (2026-10-27):* the original table treated GPT-4 + DiPMT++'s 15.7 as "the original paper's best", but in fact in the original paper's Table 1 the
-> **highest value in the All column for Chinese→Zhuang is Qwen-72B-chat + DiPMT++ at 16.4/45.1** (GPT-4 is 15.7/46.1, with higher chrF but lower BLEU).
-> Under the BLEU definition, the Chinese→Zhuang difference should be **+12.55** (not +13.25). Verified line by line against the downloaded ACL 2024 paper PDF.
-> Under the chrF definition, GPT-4 + DiPMT++ is 46.1 / 29.1 and ours is 60.17 / 40.03, again ahead; **the two definitions must not be mixed**.
+> *Definition:* in the original paper's Table 1, the **highest value in the All column for Chinese→Zhuang is Qwen-72B-chat + DiPMT++ at 16.4/45.1** (GPT-4 is 15.7/46.1, with higher chrF but lower BLEU).
+> Under the BLEU definition, the Chinese→Zhuang difference is therefore computed against 16.4 (**+12.55**). Under the chrF definition, GPT-4 + DiPMT++ is 46.1 / 29.1 and ours is 60.17 / 40.03; **the two definitions must not be mixed**.
 
 **Comparability boundaries (which must be stated alongside)**:
 
 1. They use **training-free ICL**, whereas we use **parameter fine-tuning**. This is not "we are stronger under the same method" but "**on the same benchmark, the fine-tuning route reaches a higher ceiling than the prompting route**".
-2. They do not report decontamination; we removed 36 items (18%). **This comparison is conservative for us**—had all 200 items been retained, our score would be higher.
+2. They do not report decontamination; we removed 36 Zhuang-side items (18%; 65 items / 32.5% under the bilateral criterion). **This comparison is conservative for us**—had all 200 items been retained, our score would be higher.
 3. Their reported 16.4 is over all 200 items; our 28.95 is over the 164 clean items.
 
 **The judgement offered by the original paper itself** (Table 1): fine-tuned Llama-2-7B reaches 6.5 BLEU on Chinese→Zhuang, and the authors conclude that "training-free methods approach or even exceed fine-tuning of small models".
 
-**Our results overturn this judgement**: with a sufficiently fine-tuned 9B model, Chinese→Zhuang reaches 28.95, **1.77×** the best training-free result (16.4).
+**Our results provide a counter-example-like numerical reference, but do not overturn this judgement**: with a sufficiently fine-tuned 9B model, Chinese→Zhuang reaches 28.95, **1.77×** the best training-free result (16.4; 164 items here vs 200 in the original paper—not the same denominator; see 4.6.3). The original judgement concerned Llama-2-7B fine-tuning; this work uses a 9B base, 149,224 items, and a different training budget, so it shows only that the fine-tuning route can reach a higher score in this 9B configuration—not that 7B fine-tuning would also exceed training-free prompting.
 
 ### 4.6.3 Numerical comparison with all public ZhuangBench results
 
@@ -451,7 +491,7 @@ Even under the stricter 164-item basis (fewer items), both numeric values exceed
 
 ### 4.6.2 Comparison with Large API Models
 
-See 4.3 for details. Core conclusion: **on this benchmark under the plain prompt condition, the 9B model's Chinese→Zhuang chrF is 16.00–20.61 points higher than the strongest API comparison (p<0.001 for all three splits); in the Zhuang→Chinese direction no significant difference was detected against DeepSeek or GLM (MDE 3.76–4.21 chrF).**
+See 4.3 for details. Core conclusion: **on this benchmark under the plain prompt condition, the 9B model's Chinese→Zhuang chrF is 16.00–20.61 points higher than the best-scoring API comparison (p<0.001 for all three splits); in the Zhuang→Chinese direction no significant difference was detected against DeepSeek or GLM (MDE 3.76–3.81 chrF).**
 
 ---
 
@@ -459,8 +499,8 @@ See 4.3 for details. Core conclusion: **on this benchmark under the plain prompt
 
 | Conclusion | Strength of evidence |
 |---|---|
-| In Chinese→Zhuang, the 9B model leads the strongest plain comparison in that split by 16.00–20.61 points | **Strong** (ahead on all three difficulty splits; the smallest difference is more than 3.4× the overall MDE; p<0.001) |
-| In Zhuang→Chinese, no significant difference was detected against the strongest API model | **Moderate** (the sample suffices only to detect differences above 3.8 points) |
+| In Chinese→Zhuang, the 9B model leads the best-scoring plain comparison in that split by 16.00–20.61 points | **Strong** (ahead on all three difficulty splits; the smallest difference is about 3.3× the overall MDE and about 2.8× the split-specific MDE; p<0.001) |
+| In Zhuang→Chinese, no significant difference was detected against the best-scoring API model | **Moderate** (the sample suffices only to detect differences above 3.8 points) |
 | In Zhuang→Chinese the trends across difficulty are opposed (ahead on easy, slightly behind on hard) | **Moderate** (single benchmark; contamination concentrated in easy items) |
 | Self-generated data from a weak model is harmful | **Moderate** (confounders present; correlational evidence) |
 | Monolingual continued pre-training is harmful | **Moderate** (as above) |
@@ -470,4 +510,4 @@ See 4.3 for details. Core conclusion: **on this benchmark under the plain prompt
 | Rule-based criteria fail on the critical class | **Strong** (600-document ablation, recall 0%) |
 | The effect of training-data order | **Not claimed** (v10 did not use this strategy; see 4.5.2) |
 
-**An honest overall assessment**: the Chinese→Zhuang conclusion is firm; for Zhuang→Chinese we can only say "no difference was detected", and by difficulty there are clear weaknesses; only one ablation was performed, which is the largest gap to fill before submission.
+**An honest overall assessment**: the Chinese→Zhuang conclusion is firm; for Zhuang→Chinese we can only say "no difference was detected", and by difficulty there are clear weaknesses; apart from the 5K/20K/70K data-scale ablation, only one component ablation was performed, which is the largest gap to fill before submission.

@@ -22,8 +22,8 @@
 ### Hugging Face（两个仓库）
 
 ```
-<org>/zhuang-han-embedding    向量模型，Apache-2.0
-<org>/zhuang-han-reranker     重排器，bf16 约 1.2G，Apache-2.0
+e3chovivi/ZhuangLLM-embedding    向量模型，Apache-2.0
+e3chovivi/ZhuangLLM-reranker     重排器，bf16 约 1.2G，Apache-2.0
 ```
 
 **向量模型的版权安全性是结构性保证，不是"风险低"**：它有 310 个权重张量，**没有 `lm_head`（语言模型输出头）**。结构上无法生成文字——给一段话只能吐一个向量，没有任何能力复述语料里的句子。
@@ -33,7 +33,7 @@
 ### GitHub（一个主仓库）
 
 ```
-zhuang-han-mt/
+ZhuangLLM/
 ├── README.md                  项目总览 + HF 链接 + 引用
 ├── LICENSE                    Apache-2.0
 ├── CITATION.cff
@@ -42,7 +42,7 @@ zhuang-han-mt/
 │   ├── 01_LESSONS.md          十二条经验与教训
 │   ├── 02_DATA_ENGINEERING.md 数据工程全链路
 │   ├── 03_ALIGNMENT.md        对齐六次迭代
-│   ├── 04_TRAINING.md         十二轮训练记录
+│   ├── 04_TRAINING.md         11 轮训练记录
 │   ├── 05_EVALUATION.md       评测口径与纪律
 │   └── 06_OPEN_SOURCE.md      本文件
 ├── data_pipeline/
@@ -61,6 +61,31 @@ zhuang-han-mt/
 
 ---
 
+## 二·公开基准已发布的内容与本仓库的对应物
+
+参照 Zhang et al., *Teaching Large Language Models an Unseen Language on the Fly*（ACL 2024 Findings, arXiv:2402.19167）的公开仓库 `luciusssss/ZhuangBench`（3.2 MB）。
+
+| 资产 | 原论文已开源 | 我们的对应物 | 是否发布 |
+|---|---|---|---|
+| 测试集 | 200 题（75/60/65 三档，加密发布） | 同一套 200 题 + 自建 226/100 | ✅ 发，附 datasheet 与去污染记录 |
+| 平行语料 | 4,944 对 | 149,338 条训练样本 | ❌ 版权，不发原始语料 |
+| 词典 | 16,031 词条 | 20,322 词条 | ❌ 整表不发 |
+| 方法代码 | DiPMT++（免训练 ICL） | 数据工程管线 + 训练/评测脚本 | ✅ 发，需参数化 |
+| 语法规则 | 无 | 292 条 | ✅ 独有 |
+| 负结果 | 无 | 7 条 | ✅ 独有 |
+| 模型权重 | 无 | 9B adapter | ⏸ 暂不发 |
+
+**同一张卷子（ZhuangBench 全 200 题，BLEU）**
+
+| 系统 | 中→壮 | 壮→中 |
+|---|---:|---:|
+| GPT-4 + DiPMT++（原文报告值） | 15.7 | 31.9 |
+| 本工作 v10（9B） | 32.2 | 47.06 |
+
+同一套 200 题上，公开文献报告的最好免训练结果是 GPT-4 + DiPMT++ 的 15.7 / 31.9 BLEU；本工作 v10 为 32.2 / 47.06（全 200 题）。公开基准提供了统一的测试集，本仓库补充的是可复算的预测、评分脚本与失败记录。原始语料与词典整表受版权限制，两边都不发布。
+
+---
+
 ## 三、不发布什么（及原因）
 
 | 资产 | 判定 | 原因 |
@@ -68,9 +93,9 @@ zhuang-han-mt/
 | **9B 翻译模型权重 / adapter** | ❌ 不开 | 唯一的核心资产，投稿后再定 |
 | **原始语料** | ❌ 不开 | 明确的版权风险，一旦公开就是侵权主体 |
 | **词典整表衍生的词表** | ❌ 不开 | 词典受版权保护，5.2 万条整表分发风险高 |
-| 292 条语法规则库 | ✅ 开 | 事实性提取，标注来源可追溯 |
+| 292 条语法规则库 | ✅ 开 | 人工归纳的语言事实，非原文转载 |
 | 全部代码 | ✅ 开 | — |
-| 六类失败实验记录 | ✅ 开 | 最稀缺的资产 |
+| 七项失败实验记录 | ✅ 开 | 最稀缺的资产 |
 
 ---
 
@@ -93,7 +118,7 @@ zhuang-han-mt/
 
 Hugging Face 社区规范要求，也是免责声明：
 
-1. **训练数据来源与许可状态**——哪些可公开、哪些不可公开，明确写出后者未包含在发布物中
+1. **训练数据的许可状态**——只写哪些内容随发布物提供、哪些不提供，不披露语料来源
 2. **模型不能做什么**——向量模型无生成能力；重排器只做句对排序，不产生译文
 3. **评测结果与条件**——域内/域外分开写。**不要把域内 90% 当作泛化能力**（向量模型的"专名检索 90%"是域内测试，正例取自训练语料本身）
 
@@ -113,11 +138,11 @@ Hugging Face 社区规范要求，也是免责声明：
 ## 七、引用格式建议
 
 ```bibtex
-@misc{zhuang_han_mt_2026,
+@misc{zhuangllm_2026,
   title  = {Zhuang-Han Machine Translation: A Fully Automated Data Engineering Pipeline for an Extremely Low-Resource Language},
   author = {Anonymous},
   year   = {2026},
-  url    = {https://github.com/<org>/zhuang-han-mt}
+  url    = {https://github.com/e3chovivi/ZhuangLLM}
 }
 ```
 

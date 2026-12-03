@@ -1,4 +1,4 @@
-# 大文件与敏感信息
+# Large files and archives
 *.xlsx
 *.xls
 *.zip
@@ -8,28 +8,40 @@
 *.pyc
 __pycache__/
 
-# 数据产物
-最终训练数据/
-增强数据_同义反义/
-curriculum/
-训练混合集/
-测试集/
-*年清洗结果/
-归档_中间产物/
-向量模型/
-v10_adapter/
+# Data products (not redistributed)
 *.jsonl
 *.json
+curriculum/
 
-# 敏感信息
+# Model weights (published separately on Hugging Face)
+*.safetensors
+*.bin
+*.pt
+*.ckpt
+*.gguf
+
+# Credentials
 .env
+.env.*
+*.pem
+*.key
+id_rsa*
 *key*.txt
 *token*
-*账号*
-*密码*
 config.json
 
-# 例外：规则库、评测结果、自建测试集要保留
+# Keep: rule base, evaluation results, in-house test sets, dependency list
 !rules/grammar_rules.jsonl
+!requirements.txt
 !eval/results/*.json
+!eval/results/*.jsonl
+!eval/results/ablation/*.json
+!eval/results/ablation/*.csv
+!eval/results/ablation/*.jsonl
+!eval/results/ablation/*.tar.gz
+!eval/results/selfbuilt/*.json
+!eval/results/selfbuilt/*.jsonl
+!eval/results/selfbuilt/*.tar.gz
+!eval/results/baselines/*.jsonl
+!eval/results/baselines/*.json
 !data/test_sets/*.jsonl
